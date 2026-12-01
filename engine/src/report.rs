@@ -2,7 +2,8 @@
 
 use crate::rules;
 use serde::Serialize;
-use std::path::Path;
+use std::{path::Path, sync::Arc};
+use tokscale_core::pricing::PricingService;
 use tokscale_core::sessions::{CostSource, EstimateStatus};
 use tokscale_core::{ClientId, LocalParseOptions};
 
@@ -57,6 +58,9 @@ pub struct Options {
     home: Option<String>,
     #[arg(long)]
     pub list_clients: bool,
+    /// Prices to use instead of the list tokscale-core loads once per process.
+    #[arg(skip)]
+    pub pricing: Option<Arc<PricingService>>,
 }
 
 impl Options {
@@ -112,14 +116,25 @@ pub async fn scan(options: &Options) -> Result<Report, String> {
             .map(|clients| {
                 let runtime = runtime.clone();
                 let home_dir = options.home.clone();
+                let pricing = options.pricing.clone();
                 tokio::task::spawn_blocking(move || {
-                    runtime.block_on(tokscale_core::parse_local_unified_messages(
-                        LocalParseOptions {
-                            home_dir,
-                            clients: Some(clients),
-                            ..Default::default()
-                        },
-                    ))
+                    let options = LocalParseOptions {
+                        home_dir,
+                        clients: Some(clients),
+                        ..Default::default()
+                    };
+                    runtime.block_on(async {
+                        match pricing.as_deref() {
+                            Some(pricing) => {
+                                tokscale_core::parse_local_unified_messages_with_pricing(
+                                    options,
+                                    Some(pricing),
+                                )
+                                .await
+                            }
+                            None => tokscale_core::parse_local_unified_messages(options).await,
+                        }
+                    })
                 })
             })
             .collect();

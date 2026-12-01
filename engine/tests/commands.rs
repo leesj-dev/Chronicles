@@ -273,6 +273,127 @@ fn offline_export_includes_recovered_copilot_request_counts() {
     assert_eq!(legacy["costRequests"], 0);
 }
 
+/// `(session, timestamp, model, input, output)` of every message in a Copilot report.
+fn copilot_messages(root: &Path, home: &Path) -> Vec<Value> {
+    let output = copilot_command(root)
+        .args(["report", "--offline", "--clients", "copilot", "--home"])
+        .arg(home)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{:?}", output);
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let mut messages: Vec<_> = report["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| {
+            json!([
+                m["session"],
+                m["timestamp"],
+                m["model"],
+                m["input"],
+                m["output"]
+            ])
+        })
+        .collect();
+    messages.sort_by_key(Value::to_string);
+    messages
+}
+
+#[test]
+fn copilot_snapshots_tolerate_unexpected_shapes() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("fixture-home");
+    let chats = home.join(".config/Code/User/globalStorage/emptyWindowChatSessions");
+    fs::create_dir_all(&chats).unwrap();
+    for (name, content) in [
+        (
+            "top-array.json",
+            r#"[{"timestamp":1,"result":{"metadata":{}}}]"#,
+        ),
+        ("not-a-list.json", r#"{"requests":{"timestamp":2}}"#),
+        (
+            "truncated.json",
+            r#"{"requests":[{"timestamp":3,"result":{"metadata":{}}}]"#,
+        ),
+        (
+            "trailing.json",
+            r#"{"requests":[{"timestamp":4,"result":{"metadata":{}}}]} x"#,
+        ),
+        (
+            "mixed.json",
+            r#"{"other":{"requests":[{"timestamp":5,"result":{"metadata":{}}}]},"requests":[
+                null, 7, "text", [{"timestamp":6}],
+                {"timestamp":7,"result":"text"},
+                {"timestamp":8,"result":[1]},
+                {"timestamp":9,"result":{"metadata":"text"},"response":[{"value":"text"}]},
+                {"timestamp":10,"result":{"usage":{"promptTokens":3,"other":[{}]},"timings":{"a":1}},"completionTokens":2}
+            ]}"#,
+        ),
+    ] {
+        fs::write(chats.join(name), content).unwrap();
+    }
+    assert_eq!(
+        copilot_messages(root.path(), &home),
+        [
+            json!(["mixed", 10, "auto", 3, 2]),
+            json!(["mixed", 9, "auto", 0, 0]),
+        ]
+    );
+}
+
+#[test]
+fn unchanged_copilot_sessions_are_read_from_the_cache() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("fixture-home");
+    let chats = home.join(".config/Code/User/globalStorage/emptyWindowChatSessions");
+    fs::create_dir_all(&chats).unwrap();
+    let session = chats.join("cached.json");
+    let write = |tokens: u32| {
+        fs::write(
+            &session,
+            format!(
+                r#"{{"requests":[{{"timestamp":1773000000000,"message":{{"text":"private words"}},"response":["private words"],"promptTokens":{tokens},"result":{{"errorDetails":"private words","metadata":{{"toolCallRounds":"private words"}}}}}}]}}"#
+            ),
+        )
+        .unwrap();
+    };
+    let modified = || fs::metadata(&session).unwrap().modified().unwrap();
+    let set_modified = |time| {
+        fs::File::options()
+            .write(true)
+            .open(&session)
+            .unwrap()
+            .set_modified(time)
+            .unwrap();
+    };
+    let tokens = || copilot_messages(root.path(), &home)[0][3].clone();
+
+    write(11);
+    let first = modified();
+    assert_eq!(tokens(), 11);
+    let cache = root.path().join("engine/cache/copilot-requests-v1.json");
+    let cached = fs::read_to_string(&cache).unwrap();
+    assert!(!cached.contains("private words"), "{cached}");
+
+    // Same size and modification time: the file is not read again.
+    write(22);
+    set_modified(first);
+    assert_eq!(tokens(), 11);
+
+    // A newer modification time or another size is read again.
+    set_modified(first + std::time::Duration::from_secs(1));
+    assert_eq!(tokens(), 22);
+    let second = modified();
+    write(333);
+    set_modified(second);
+    assert_eq!(tokens(), 333);
+
+    fs::write(&cache, "not json").unwrap();
+    assert_eq!(tokens(), 333);
+    assert!(fs::read_to_string(&cache).unwrap().contains("333"));
+}
+
 #[cfg(unix)]
 mod sync {
     use super::*;

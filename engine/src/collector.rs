@@ -1,4 +1,4 @@
-use crate::{copilot, limits::Bridge, paths, report, usage};
+use crate::{copilot, limits::Bridge, paths, prices::Prices, report, usage};
 use chrono_tz::Tz;
 use serde_json::Value;
 use std::{
@@ -16,6 +16,7 @@ pub struct Collector {
     options: report::Options,
     import_path: PathBuf,
     bridge: Bridge,
+    prices: Prices,
     zone: Tz,
     config: io::Result<()>,
 }
@@ -31,12 +32,16 @@ impl Collector {
             options: report::Options::collect(offline),
             import_path: paths::import_path(root),
             bridge: Bridge::new()?,
+            prices: Prices::default(),
             zone,
             config,
         })
     }
 
     pub async fn collect(&mut self) -> Value {
+        if !self.options.offline && self.config.is_ok() && !cached_prices_only() {
+            self.options.pricing = self.prices.current().await;
+        }
         let scan = self.scan().await;
         usage::aggregate(
             scan,
@@ -77,6 +82,12 @@ impl Collector {
         });
         scan_before_deadline(worker, SCAN_TIMEOUT).await
     }
+}
+
+/// tokscale-core's switch for never downloading prices.
+pub(crate) fn cached_prices_only() -> bool {
+    std::env::var("TOKSCALE_PRICING_CACHE_ONLY")
+        .is_ok_and(|value| matches!(value.as_str(), "1" | "true" | "TRUE" | "yes" | "YES"))
 }
 
 async fn scan_before_deadline(worker: JoinHandle<usage::Scan>, deadline: Duration) -> usage::Scan {

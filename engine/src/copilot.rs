@@ -1,13 +1,19 @@
 //! Recover VS Code chat requests missing from the pinned tokscale parser.
 
 use crate::report::{self, Message, Report};
-use serde_json::Value;
+use serde::de::{DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use std::{
     cmp::Reverse,
-    collections::HashSet,
+    collections::{BTreeMap, HashSet},
     fs::{self, File},
-    io::{BufRead, BufReader},
+    io::{self, BufRead, BufReader, Write},
     path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        OnceLock,
+    },
     time::UNIX_EPOCH,
 };
 use tokscale_core::{pricing::PricingService, ClientId, TokenBreakdown, UnifiedMessage};
@@ -35,7 +41,10 @@ pub async fn scan(
     .map_err(|error| error.to_string())?;
 
     if recovered.iter().any(has_tokens) {
-        let pricing = load_pricing().await;
+        let pricing = match &options.pricing {
+            Some(pricing) => Some(pricing.clone()),
+            None => load_pricing().await,
+        };
         for message in recovered.iter_mut().filter(|message| has_tokens(message)) {
             let Some(pricing) = pricing.as_ref() else {
                 tokscale_core::pricing::warn_incomplete_pricing();
@@ -75,10 +84,7 @@ fn has_tokens(message: &Message) -> bool {
 // Match tokscale-core's local pricing policy. report::scan sets offline mode
 // before either scan uses the shared pricing service.
 async fn load_pricing() -> Option<std::sync::Arc<PricingService>> {
-    if !tokscale_core::network::is_offline()
-        && std::env::var("TOKSCALE_PRICING_CACHE_ONLY")
-            .is_ok_and(|value| matches!(value.as_str(), "1" | "true" | "TRUE" | "yes" | "YES"))
-    {
+    if !tokscale_core::network::is_offline() && crate::collector::cached_prices_only() {
         return PricingService::load_cached_any_age().map(std::sync::Arc::new);
     }
     PricingService::get_or_init()
@@ -103,12 +109,14 @@ fn recover(report: &Report, home: &Path) -> Vec<Message> {
         .map(|message| (message.session.as_str(), message.timestamp))
         .collect();
     let mut recovered = Vec::new();
-    for path in session_files(home) {
+    let files = session_files(home);
+    let cache = tokscale_core::paths::get_cache_dir().join(CACHE_FILE);
+    for (path, requests) in files.iter().zip(cached_requests(&files, &cache)) {
         let Some(session) = path.file_stem().and_then(|stem| stem.to_str()) else {
             continue;
         };
         recovered.extend(
-            read_requests(&path)
+            requests
                 .iter()
                 .filter_map(|request| recover_request(request, session, &existing, &mut seen)),
         );
@@ -164,27 +172,142 @@ fn session_files(home: &Path) -> Vec<PathBuf> {
     files.into_iter().map(|(_, _, path)| path).collect()
 }
 
-fn read_requests(path: &Path) -> Vec<Value> {
-    let Ok(file) = File::open(path) else {
-        return Vec::new();
-    };
-    let reader = BufReader::new(file);
+/// Rename when the fields kept from a session file change.
+const CACHE_FILE: &str = "copilot-requests-v1.json";
+
+/// What a session file held when it was last read.
+#[derive(Serialize, Deserialize)]
+struct Parsed {
+    size: u64,
+    /// Modification time, nanoseconds since 1970.
+    modified: u128,
+    requests: Vec<Value>,
+}
+
+type Cache = BTreeMap<PathBuf, Parsed>;
+
+fn fingerprint(path: &Path) -> Option<(u64, u128)> {
+    let metadata = path.metadata().ok()?;
+    let modified = metadata.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    Some((metadata.len(), modified.as_nanos()))
+}
+
+/// The requests of each file, in order. Only files that changed since the
+/// cache was written are read.
+fn cached_requests(files: &[PathBuf], cache: &Path) -> Vec<Vec<Value>> {
+    let mut known: Cache = fs::read(cache)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default();
+    let known_files = known.len();
+    // The fingerprint precedes the read, so a write during it is seen next time.
+    let current: Vec<_> = files.iter().map(|path| fingerprint(path)).collect();
+    let mut reused: Vec<Option<Parsed>> = files
+        .iter()
+        .zip(&current)
+        .map(|(path, current)| {
+            known
+                .remove(path)
+                .filter(|parsed| *current == Some((parsed.size, parsed.modified)))
+        })
+        .collect();
+    let changed: Vec<_> = files
+        .iter()
+        .zip(&reused)
+        .filter(|(_, parsed)| parsed.is_none())
+        .map(|(path, _)| path.as_path())
+        .collect();
+    let mut dirty = !known.is_empty();
+    let mut read = read_all(&changed).into_iter();
+    let mut next = Cache::new();
+    let mut result = Vec::with_capacity(files.len());
+    for ((path, current), reused) in files.iter().zip(current).zip(&mut reused) {
+        let (requests, keep) = match reused.take() {
+            Some(parsed) => (parsed.requests, true),
+            None => match read.next().expect("one result per changed file") {
+                Ok(requests) => {
+                    dirty |= current.is_some();
+                    (requests, true)
+                }
+                // A failed read is retried next time.
+                Err(_) => (Vec::new(), false),
+            },
+        };
+        if let Some((size, modified)) = current.filter(|_| keep) {
+            next.insert(
+                path.clone(),
+                Parsed {
+                    size,
+                    modified,
+                    requests: requests.clone(),
+                },
+            );
+        }
+        result.push(requests);
+    }
+    if dirty || next.len() < known_files {
+        // Without the cache the next call only reads the files again.
+        let _ = save(cache, &next);
+    }
+    result
+}
+
+fn save(path: &Path, cache: &Cache) -> io::Result<()> {
+    let directory = path.parent().expect("cache path has a parent");
+    fs::create_dir_all(directory)?;
+    let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
+    temporary.write_all(&serde_json::to_vec(cache)?)?;
+    temporary.persist(path)?;
+    Ok(())
+}
+
+/// Chat snapshots reach hundreds of megabytes and each worker holds one in
+/// memory, so this stays below the core count of larger machines.
+const MAX_READERS: usize = 4;
+
+/// Reads the files in parallel and returns their results in the same order.
+fn read_all(files: &[&Path]) -> Vec<io::Result<Vec<Value>>> {
+    let workers = std::thread::available_parallelism()
+        .map_or(1, |n| n.get())
+        .min(MAX_READERS);
+    let next = AtomicUsize::new(0);
+    let slots: Vec<OnceLock<_>> = files.iter().map(|_| OnceLock::new()).collect();
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                let index = next.fetch_add(1, Ordering::Relaxed);
+                let Some(path) = files.get(index) else {
+                    break;
+                };
+                // Each index is claimed by one worker, so the slot is empty.
+                let _ = slots[index].set(read_requests(path));
+            });
+        }
+    });
+    slots
+        .into_iter()
+        .map(|slot| slot.into_inner().expect("every file was read"))
+        .collect()
+}
+
+fn read_requests(path: &Path) -> io::Result<Vec<Value>> {
     if path
         .extension()
         .is_some_and(|extension| extension == "json")
     {
-        let Ok(mut snapshot) = serde_json::from_reader::<_, Value>(reader) else {
-            return Vec::new();
+        let Ok(mut snapshot) = parse_snapshot(&fs::read(path)?) else {
+            return Ok(Vec::new());
         };
-        return snapshot
+        return Ok(snapshot
             .get_mut("requests")
             .map(take_requests)
-            .unwrap_or_default();
+            .unwrap_or_default());
     }
 
+    let reader = BufReader::new(File::open(path)?);
     let mut requests = Vec::new();
-    for line in reader.split(b'\n').map_while(Result::ok) {
-        let Ok(mut record) = serde_json::from_str::<Value>(&String::from_utf8_lossy(&line)) else {
+    for line in reader.split(b'\n') {
+        let Ok(mut record) = serde_json::from_str::<Value>(&String::from_utf8_lossy(&line?)) else {
             // A journal may have a partially written final line.
             continue;
         };
@@ -213,7 +336,128 @@ fn read_requests(path: &Path) -> Vec<Value> {
             _ => {}
         }
     }
-    requests
+    Ok(requests)
+}
+
+/// The parts of a snapshot worth building. Everything else, mostly chat text,
+/// is skipped while parsing instead of being allocated and dropped afterwards.
+#[derive(Clone, Copy)]
+enum Shape {
+    Snapshot,
+    Requests,
+    Request,
+    Result,
+    Metadata,
+    Usage,
+}
+
+enum Field {
+    Whole,
+    Part(Shape),
+    /// Only the key matters.
+    Presence,
+    Skip,
+}
+
+impl Shape {
+    fn field(self, key: &str) -> Field {
+        let keep = |retain: bool| if retain { Field::Whole } else { Field::Skip };
+        match self {
+            Shape::Snapshot if key == "requests" => Field::Part(Shape::Requests),
+            Shape::Snapshot | Shape::Requests => Field::Skip,
+            Shape::Request if key == "result" => Field::Part(Shape::Result),
+            Shape::Request => keep(request_field(key)),
+            Shape::Result if key == "metadata" => Field::Part(Shape::Metadata),
+            Shape::Result if key == "usage" => Field::Part(Shape::Usage),
+            Shape::Result => Field::Presence,
+            Shape::Metadata => keep(metadata_field(key)),
+            Shape::Usage => keep(token_field(key)),
+        }
+    }
+}
+
+fn parse_snapshot(bytes: &[u8]) -> serde_json::Result<Value> {
+    let mut deserializer = serde_json::Deserializer::from_slice(bytes);
+    let snapshot = Shape::Snapshot.deserialize(&mut deserializer)?;
+    deserializer.end()?;
+    Ok(snapshot)
+}
+
+impl<'de> DeserializeSeed<'de> for Shape {
+    type Value = Value;
+
+    fn deserialize<D: Deserializer<'de>>(self, deserializer: D) -> Result<Value, D::Error> {
+        deserializer.deserialize_any(self)
+    }
+}
+
+// A value that is not the expected object or list holds nothing recovery
+// reads, so it becomes null.
+impl<'de> Visitor<'de> for Shape {
+    type Value = Value;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+        formatter.write_str("a JSON value")
+    }
+
+    fn visit_bool<E>(self, _: bool) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_i64<E>(self, _: i64) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_u64<E>(self, _: u64) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_f64<E>(self, _: f64) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_str<E>(self, _: &str) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_unit<E>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut sequence: A) -> Result<Value, A::Error> {
+        if matches!(self, Shape::Requests) {
+            let mut requests = Vec::new();
+            while let Some(request) = sequence.next_element_seed(Shape::Request)? {
+                requests.push(request);
+            }
+            return Ok(Value::Array(requests));
+        }
+        while sequence.next_element::<IgnoredAny>()?.is_some() {}
+        Ok(Value::Null)
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+        let mut object = Map::new();
+        while let Some(key) = map.next_key::<String>()? {
+            let value = match self.field(&key) {
+                Field::Whole => map.next_value()?,
+                Field::Part(shape) => map.next_value_seed(shape)?,
+                Field::Presence => {
+                    map.next_value::<IgnoredAny>()?;
+                    Value::Null
+                }
+                Field::Skip => {
+                    map.next_value::<IgnoredAny>()?;
+                    continue;
+                }
+            };
+            object.insert(key, value);
+        }
+        if matches!(self, Shape::Requests) {
+            return Ok(Value::Null);
+        }
+        Ok(Value::Object(object))
+    }
 }
 
 fn take_requests(value: &mut Value) -> Vec<Value> {

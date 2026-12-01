@@ -1,4 +1,4 @@
-use crate::{collector::Collector, sync, usage};
+use crate::{collector::Collector, memory, sync, usage};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use http_body_util::Full;
 use hyper::{
@@ -184,10 +184,10 @@ impl Site {
                         "Server got itself in trouble",
                     ));
                 };
-                (
-                    Bytes::from(serde_json::to_vec(&report)?),
-                    "application/json",
-                )
+                let content = Bytes::from(serde_json::to_vec(&report)?);
+                drop(report);
+                memory::release();
+                (content, "application/json")
             }
             _ => {
                 let file = if path == "/" {
