@@ -112,7 +112,9 @@ To import another Mac, configure an SSH host with batch authentication that runs
 engine/target/release/chronicles sync --host YOUR_SSH_HOST
 ```
 
-Sync defaults to the SSH host `macmini`. It copies the local binary to `~/.cache/chronicles/chronicles` on the remote when its SHA-256 differs, runs `chronicles report` there, and converts its output with the same code the local scan uses, so shared events get identical ids and merge. A remote of another OS or architecture is refused. Only normalized usage counters and costs are saved in `.local/imports/macmini.json`; conversation text and credentials are not copied. Dates use each report's timezone setting on this computer. One remote snapshot is supported, and syncing another host replaces it. Imports written before costs were recorded load as unpriced rows; run sync again to fill in costs.
+Sync defaults to the SSH host `macmini`. It copies the local binary to `~/.cache/chronicles/chronicles` on the remote when its SHA-256 differs, runs `chronicles report` there, and converts its output with the same code the local scan uses, so shared events get identical ids and merge. A remote of another OS or architecture is refused. Only normalized usage counters and costs are saved in `.local/imports/macmini.json`; conversation text and credentials are not copied. Dates use each report's timezone setting on this computer. One remote snapshot is supported, and syncing another host replaces it.
+
+After the first sync, `chronicles serve` repeats it for the same host when the page opens and when you press Refresh. Local records appear first and the page updates when the sync finishes. Returning to the window rereads local records without SSH. If a sync fails, the header shows when the other Mac was last synced; hover over it for the reason. `serve --offline` also syncs with cached rates, and `serve --demo` never syncs. Imports written before costs were recorded load as unpriced rows; run sync again to fill in costs.
 
 ## Standalone HTML
 

@@ -1019,7 +1019,21 @@ function renderSources() {
     $("sources-panel").hidden = false;
   }
 }
-let latestLoad = 0;
+let latestLoad = 0,
+  syncing = false,
+  syncError = "";
+function renderUpdated() {
+  if (!data) return;
+  const timeZone = data.timezone || "UTC";
+  const time = (value) => new Date(value).toLocaleString("en", {timeZone});
+  const parts = ["Updated " + time(data.updatedAt), timeZone];
+  // importedAt exists only when another Mac has been synced before.
+  if (data.importedAt && syncing) parts.push("Syncing other Mac…");
+  else if (data.importedAt && syncError)
+    parts.push("Sync failed, other Mac as of " + time(data.importedAt));
+  $("updated").textContent = parts.join(" · ");
+  $("updated").title = syncError;
+}
 async function load(endpoint = "/api/usage", reset = false) {
   const request = ++latestLoad;
   $("refresh").disabled = true;
@@ -1098,13 +1112,7 @@ async function load(endpoint = "/api/usage", reset = false) {
       ? previewFallback ? "No local usage records found. This is a preview demo with fictional data." : "This is a preview demo with fictional data."
       : data.errors?.length ? "Partial scan: " + data.errors.join(", ") : "";
     $("status").hidden = !$("status").textContent;
-    $("updated").textContent =
-      "Updated " +
-      new Date(data.updatedAt).toLocaleString("en", {
-        timeZone: data.timezone || "UTC",
-      }) +
-      " · " +
-      (data.timezone || "UTC");
+    renderUpdated();
   } catch (error) {
     if (request === latestLoad) { $("status").textContent = error.message; $("status").hidden = false; }
   } finally {
@@ -1113,6 +1121,27 @@ async function load(endpoint = "/api/usage", reset = false) {
       $("refresh").removeAttribute("aria-busy");
     }
   }
+}
+// Local records render first. The other Mac's records follow when SSH finishes.
+async function refresh() {
+  const local = load();
+  if (window.CHRONICLES_DATA || syncing) return;
+  syncing = true;
+  syncError = "";
+  renderUpdated();
+  let result;
+  try {
+    const response = await fetch("/api/sync", {method: "POST", headers: {"X-Chronicles-Sync": "1"}});
+    if (!response.ok) throw Error("The server could not sync.");
+    result = await response.json();
+  } catch (error) {
+    result = {error: error.message};
+  }
+  await local;
+  syncing = false;
+  syncError = result.error || "";
+  renderUpdated();
+  if (result.synced) load();
 }
 $("all-harnesses").onclick = () => {
   const available = historyHarnesses(rows, data?.harnessNames).map(([key]) => key);
@@ -1237,7 +1266,7 @@ document.querySelectorAll("[data-days]").forEach(
       renderRange();
     }),
 );
-$("refresh").onclick = () => load();
+$("refresh").onclick = refresh;
 window.addEventListener("focus", () => {
   if (!document.hidden && !window.CHRONICLES_DATA) load();
 });
@@ -1294,7 +1323,7 @@ const chartResizeObserver = new ResizeObserver(() => {
 });
 chartResizeObserver.observe($("chart-wrap"));
 chartResizeObserver.observe($("mini-chart"));
-load();
+refresh();
 
 let chapterResizeTimer;
 window.addEventListener("resize", () => {

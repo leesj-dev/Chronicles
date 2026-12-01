@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- After the first `sync`, the dashboard syncs the other Mac when it opens and when you press Refresh. Local records appear first, and a failed sync shows when the other Mac was last synced.
 - Recover VS Code Copilot Chat requests the engine skips: tokens saved only in `result.usage` are counted and priced, and requests saved without token counts appear in request totals only.
 - Replace the hand-drawn refresh icon with Lucide’s `refresh-cw`; its ISC notice is kept in `index.html`.
 - Charge DeepSeek API usage half outside its peak hours, which since August 16, 2026 are weekdays 01:00–04:00 and 06:00–10:00 UTC except Chinese public holidays. `rules.rs` carries the holidays through 2027.

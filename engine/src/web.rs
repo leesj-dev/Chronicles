@@ -1,4 +1,4 @@
-use crate::{collector::Collector, usage};
+use crate::{collector::Collector, sync, usage};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use http_body_util::Full;
 use hyper::{
@@ -16,6 +16,9 @@ use std::{
 use tokio::{net::TcpListener, sync::Mutex};
 
 const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'";
+
+/// Another site can POST to loopback, but adding this header needs a preflight, which is refused.
+const SYNC_HEADER: &str = "x-chronicles-sync";
 
 macro_rules! asset {
     ($file:literal, $mime:literal) => {
@@ -93,6 +96,8 @@ struct Site {
     collector: Option<Mutex<Collector>>,
     demo: bool,
     web_dir: Option<PathBuf>,
+    /// The lock keeps simultaneous page loads from running SSH side by side.
+    remote: Option<Mutex<sync::Remote>>,
 }
 
 pub async fn serve(
@@ -100,6 +105,7 @@ pub async fn serve(
     demo: bool,
     web_dir: Option<PathBuf>,
     collector: Option<Collector>,
+    remote: Option<sync::Remote>,
 ) -> io::Result<()> {
     let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
     println!("Chronicles: http://{}", listener.local_addr()?);
@@ -107,6 +113,7 @@ pub async fn serve(
         collector: collector.map(Mutex::new),
         demo,
         web_dir,
+        remote: remote.map(Mutex::new),
     });
     loop {
         let (stream, _) = listener.accept().await?;
@@ -126,7 +133,8 @@ pub async fn serve(
 
 impl Site {
     async fn respond<B>(&self, request: Request<B>) -> io::Result<Response<Full<Bytes>>> {
-        if request.method() != Method::GET {
+        let syncing = request.method() == Method::POST && request.uri().path() == "/api/sync";
+        if request.method() != Method::GET && !syncing {
             let method = request.method().as_str();
             return Ok(error(
                 StatusCode::NOT_IMPLEMENTED,
@@ -139,7 +147,9 @@ impl Site {
             .get(header::HOST)
             .and_then(|value| value.to_str().ok())
             .and_then(|value| value.split(':').next());
-        if !matches!(host, Some("localhost" | "127.0.0.1")) {
+        if !matches!(host, Some("localhost" | "127.0.0.1"))
+            || (syncing && !request.headers().contains_key(SYNC_HEADER))
+        {
             return Ok(error(
                 StatusCode::FORBIDDEN,
                 "Forbidden",
@@ -158,6 +168,10 @@ impl Site {
             path.as_ref()
         };
         let (content, mime) = match path {
+            "/api/sync" if syncing => (
+                Bytes::from(serde_json::to_vec(&self.sync().await)?),
+                "application/json",
+            ),
             "/api/demo" | "/api/usage" | "/api/local" => {
                 let report = if path == "/api/demo" || (self.demo && path != "/api/local") {
                     demo_report()
@@ -204,6 +218,16 @@ impl Site {
             .header(header::CONTENT_LENGTH, content.len())
             .body(Full::new(content))
             .expect("valid response"))
+    }
+
+    async fn sync(&self) -> Value {
+        let Some(remote) = self.remote.as_ref().filter(|_| !self.demo) else {
+            return json!({"synced": false});
+        };
+        match remote.lock().await.refresh().await {
+            Ok(synced) => json!({"synced": synced}),
+            Err(error) => json!({"synced": false, "error": error}),
+        }
     }
 }
 
@@ -287,6 +311,7 @@ mod tests {
             collector: None,
             demo: true,
             web_dir: Some(dir.path().into()),
+            remote: None,
         };
         let runtime = tokio::runtime::Runtime::new().unwrap();
         runtime.block_on(async {
@@ -318,6 +343,7 @@ mod tests {
             collector: None,
             demo: true,
             web_dir: None,
+            remote: None,
         };
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let request = |path, host| {
@@ -348,6 +374,25 @@ mod tests {
                     .status(),
                 500
             );
+            let sync = |method: Method, header: Option<&str>| {
+                let mut request = Request::builder()
+                    .method(method)
+                    .uri("/api/sync")
+                    .header(header::HOST, "localhost");
+                if let Some(name) = header {
+                    request = request.header(name, "1");
+                }
+                request.body(()).unwrap()
+            };
+            for (method, header, status) in [
+                (Method::POST, None, 403),
+                (Method::GET, Some(SYNC_HEADER), 404),
+                (Method::OPTIONS, Some(SYNC_HEADER), 501),
+                (Method::POST, Some(SYNC_HEADER), 200),
+            ] {
+                let response = site.respond(sync(method, header)).await.unwrap();
+                assert_eq!(response.status(), status);
+            }
             for path in [
                 "/",
                 "/index.html",

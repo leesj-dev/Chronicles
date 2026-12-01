@@ -40,7 +40,7 @@ enum Command {
     },
     /// Import usage from another Mac over SSH
     Sync {
-        #[arg(long, default_value = "macmini")]
+        #[arg(long, default_value = sync::DEFAULT_HOST)]
         host: String,
         #[arg(long)]
         offline: bool,
@@ -100,8 +100,15 @@ fn run(cli: Cli, report_args: Option<&ArgMatches>) -> Result<(), Box<dyn Error>>
                 offline,
                 web_dir,
             } => {
-                let collector = Collector::new(&root, offline, usage::timezone()?, config)?;
-                web::serve(port, demo, web_dir, Some(collector)).await?;
+                let zone = usage::timezone()?;
+                let collector = Collector::new(&root, offline, zone, config)?;
+                let remote = sync::Remote {
+                    root,
+                    binary: std::env::current_exe()?,
+                    offline,
+                    zone,
+                };
+                web::serve(port, demo, web_dir, Some(collector), Some(remote)).await?;
             }
             Command::Export { path, offline, .. } => {
                 let report = Collector::new(&root, offline, usage::timezone()?, config)?
@@ -111,7 +118,7 @@ fn run(cli: Cli, report_args: Option<&ArgMatches>) -> Result<(), Box<dyn Error>>
                 println!("Exported snapshot: {}", path.display());
             }
             Command::Sync { host, offline } => {
-                sync::sync(
+                let data = sync::sync(
                     &root,
                     &std::env::current_exe()?,
                     &host,
@@ -120,6 +127,15 @@ fn run(cli: Cli, report_args: Option<&ArgMatches>) -> Result<(), Box<dyn Error>>
                 )
                 .await
                 .map_err(|error| format!("sync: {error}"))?;
+                print_json(serde_json::json!({
+                    "updatedAt": data["updatedAt"],
+                    "files": data["files"],
+                    "errors": data["errors"],
+                }))?;
+                println!(
+                    "Imported {} usage records from {host}",
+                    data["events"].as_array().map_or(0, Vec::len)
+                );
             }
             Command::Report(options) => {
                 config?;

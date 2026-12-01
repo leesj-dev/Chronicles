@@ -390,11 +390,54 @@ case "$7" in fixture.invalid:.cache/chronicles/chronicles.upload-*.tmp) ;; *) ex
             let path = fake.path().join(".local/imports/macmini.json");
             let mut report: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
             report["updatedAt"] = json!("2026-11-02T00:00:00+00:00");
+            let host = report.as_object_mut().unwrap().remove("host");
+            assert_eq!(host, Some(json!("fixture.invalid")));
             let expected: Value =
                 serde_json::from_str(include_str!("fixtures/sync-import.json")).unwrap();
             assert_eq!(report, expected);
             assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
         }
+    }
+
+    #[test]
+    fn dashboard_sync_repeats_the_saved_host_and_skips_ssh_without_an_import() {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let fake = Fake::new();
+        let mut server = cli()
+            .current_dir(fake.path())
+            .env("PATH", fake.path())
+            .env("FAKE_DIR", fake.path())
+            .env("TOKSCALE_CONFIG_DIR", fake.path().join("cache"))
+            .env("CHRONICLES_TIMEZONE", "UTC")
+            .env("DIGEST", "")
+            .args(["serve", "--offline", "--port", "0"])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        BufReader::new(server.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        let address = line.trim().rsplit('/').next().unwrap().to_owned();
+        let post = || {
+            let mut stream = std::net::TcpStream::connect(&address).unwrap();
+            write!(stream, "POST /api/sync HTTP/1.1\r\nHost: {address}\r\nX-Chronicles-Sync: 1\r\nConnection: close\r\n\r\n").unwrap();
+            let mut response = String::new();
+            stream.read_to_string(&mut response).unwrap();
+            serde_json::from_str::<Value>(response.split_once("\r\n\r\n").unwrap().1).unwrap()
+        };
+        let without_import = post();
+        let called_without_import = fake.path().join("calls").exists();
+        assert!(fake.sync().env("DIGEST", "").status().unwrap().success());
+        fs::write(fake.path().join("calls"), "").unwrap();
+        let with_import = post();
+        server.kill().unwrap();
+        server.wait().unwrap();
+        assert_eq!(without_import, json!({"synced": false}));
+        assert!(!called_without_import);
+        // The fake SSH accepts only the host saved by the first sync.
+        assert_eq!(with_import, json!({"synced": true}));
+        assert!(fake.calls().ends_with(" report --offline\n"));
     }
 
     #[test]

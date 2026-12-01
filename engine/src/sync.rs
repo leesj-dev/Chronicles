@@ -1,15 +1,16 @@
 use crate::{paths, usage};
 use chrono_tz::Tz;
-use serde_json::json;
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::Output,
     time::Duration,
 };
 use tokio::{process::Command, time::timeout};
 
+pub const DEFAULT_HOST: &str = "macmini";
 const REMOTE_DIR: &str = ".cache/chronicles";
 const REMOTE_BINARY: &str = ".cache/chronicles/chronicles";
 const SSH_ARGS: [&str; 4] = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10"];
@@ -155,13 +156,39 @@ async fn remote_report(host: &str, offline: bool) -> Result<Output, String> {
     Ok(result)
 }
 
+/// What the dashboard needs to repeat the last sync.
+pub struct Remote {
+    pub root: PathBuf,
+    pub binary: PathBuf,
+    pub offline: bool,
+    pub zone: Tz,
+}
+
+impl Remote {
+    /// Syncs the host of the existing import. Without an import no SSH runs.
+    pub async fn refresh(&self) -> Result<bool, String> {
+        let Ok(previous) = std::fs::read(paths::import_path(&self.root)) else {
+            return Ok(false);
+        };
+        // Imports written before the host was recorded used the default.
+        let host = serde_json::from_slice::<Value>(&previous)
+            .ok()
+            .and_then(|import| import["host"].as_str().map(str::to_owned))
+            .unwrap_or_else(|| DEFAULT_HOST.into());
+        sync(&self.root, &self.binary, &host, self.offline, self.zone)
+            .await
+            .map(|_| true)
+    }
+}
+
+/// Imports usage from `host` and returns what was written.
 pub async fn sync(
     root: &Path,
     binary: &Path,
     host: &str,
     offline: bool,
     zone: Tz,
-) -> Result<(), String> {
+) -> Result<Value, String> {
     // A destination is either an SSH alias or a hostname with optional user.
     // Reject input that OpenSSH or scp could interpret as options or a path.
     if host.is_empty()
@@ -179,21 +206,14 @@ pub async fn sync(
         eprintln!("Copied the engine to {host}");
     }
     let output = remote_report(host, offline).await?;
-    let data = usage::build_import(&output.stdout, &output.stderr, zone, &usage::now())?;
+    let mut data = usage::build_import(&output.stdout, &output.stderr, zone, &usage::now())?;
+    data["host"] = host.into();
     let path = paths::import_path(root);
     write_import(&path, &data).map_err(|error| format!("could not write the import: {error}"))?;
-    println!(
-        "{}",
-        json!({"updatedAt": data["updatedAt"], "files": data["files"], "errors": data["errors"]})
-    );
-    println!(
-        "Imported {} usage records from {host}",
-        data["events"].as_array().unwrap().len()
-    );
-    Ok(())
+    Ok(data)
 }
 
-fn write_import(path: &Path, data: &serde_json::Value) -> io::Result<()> {
+fn write_import(path: &Path, data: &Value) -> io::Result<()> {
     let directory = path.parent().expect("import path has a parent");
     std::fs::create_dir_all(directory)?;
     let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
