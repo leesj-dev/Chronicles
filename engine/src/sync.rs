@@ -165,6 +165,11 @@ pub struct Remote {
 }
 
 impl Remote {
+    pub fn saved_host(&self) -> Option<String> {
+        let previous = std::fs::read(paths::import_path(&self.root)).ok()?;
+        let import = serde_json::from_slice::<Value>(&previous).ok()?;
+        Some(import["host"].as_str().unwrap_or(DEFAULT_HOST).to_owned())
+    }
     /// Syncs the host of the existing import. Without an import no SSH runs.
     pub async fn refresh(&self) -> Result<bool, String> {
         let Ok(previous) = std::fs::read(paths::import_path(&self.root)) else {
@@ -179,6 +184,41 @@ impl Remote {
             .await
             .map(|_| true)
     }
+
+    pub async fn connect(&self, host: &str) -> Result<bool, String> {
+        sync(&self.root, &self.binary, host, self.offline, self.zone).await?;
+        Ok(true)
+    }
+}
+
+/// List literal aliases in the user's main SSH configuration without opening connections.
+pub fn ssh_aliases() -> Vec<String> {
+    let Some(home) = dirs::home_dir() else {
+        return Vec::new();
+    };
+    let Ok(config) = std::fs::read_to_string(home.join(".ssh/config")) else {
+        return Vec::new();
+    };
+    let mut aliases = Vec::new();
+    for line in config.lines() {
+        let mut words = line.split('#').next().unwrap_or("").split_whitespace();
+        if words
+            .next()
+            .is_some_and(|word| word.eq_ignore_ascii_case("host"))
+        {
+            for host in words {
+                if host
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_.-@".contains(&b))
+                    && !host.starts_with('-')
+                    && !aliases.iter().any(|a| a == host)
+                {
+                    aliases.push(host.to_owned());
+                }
+            }
+        }
+    }
+    aliases
 }
 
 /// Imports usage from `host` and returns what was written.

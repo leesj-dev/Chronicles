@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.1
+
+- Check for updates automatically and from the menu bar; install signed updates after confirmation.
+- Choose a configured SSH alias from the dashboard to connect another Mac.
 - Build with Rust 1.100.
 
 ## 0.2.0

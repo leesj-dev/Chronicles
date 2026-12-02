@@ -46,3 +46,35 @@ mkdir -p "$OUT"
 rm -f "$DMG"
 hdiutil create -volname Chronicles -srcfolder "$STAGE" -fs HFS+ -format UDZO -quiet "$DMG"
 echo "$DMG"
+
+# The updater archive must contain the exact final signed app, including notices.
+KEY_PATH="${TAURI_SIGNING_PRIVATE_KEY_PATH:-$HOME/.config/chronicles/updater.key}"
+if [ ! -f "$KEY_PATH" ] && [ -z "${TAURI_SIGNING_PRIVATE_KEY_PATH:-}" ]; then
+  echo "No updater key found; built DMG only (see engine/README.md for release signing)."
+  exit 0
+fi
+if [ ! -f "$KEY_PATH" ] || [ ! -f "$KEY_PATH.pub" ]; then
+  echo "Updater signing key and public key not found at $KEY_PATH" >&2
+  exit 1
+fi
+python3 - "$ENGINE/tauri.conf.json" "$KEY_PATH.pub" <<'PYCHECK'
+import json, pathlib, sys
+config = json.loads(pathlib.Path(sys.argv[1]).read_text())
+if config['plugins']['updater']['pubkey'] != pathlib.Path(sys.argv[2]).read_text().strip():
+    sys.exit('Updater signing key does not match the public key in the app')
+PYCHECK
+ARCHIVE="$OUT/Chronicles-$VERSION-universal.app.tar.gz"
+COPYFILE_DISABLE=1 tar -czf "$ARCHIVE" -C "$(dirname "$APP")" "$(basename "$APP")"
+npx --yes "$TAURI_CLI" signer sign --private-key-path "$KEY_PATH" --app-version "$VERSION" "$ARCHIVE"
+python3 - "$VERSION" "$ARCHIVE" "$OUT/latest.json" <<'PYMANIFEST'
+import json, pathlib, sys
+version, archive, output = sys.argv[1:]
+archive = pathlib.Path(archive)
+signature = pathlib.Path(str(archive) + '.sig').read_text().strip()
+url = f'https://github.com/leesj-dev/Chronicles/releases/download/v{version}/{archive.name}'
+manifest = {'version': version, 'platforms': {'macos-universal': {'signature': signature, 'url': url}}}
+pathlib.Path(output).write_text(json.dumps(manifest, indent=2) + '\n')
+PYMANIFEST
+echo "$ARCHIVE"
+echo "$ARCHIVE.sig"
+echo "$OUT/latest.json"

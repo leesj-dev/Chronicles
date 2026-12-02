@@ -57,6 +57,8 @@ The app is the same `chronicles` binary built with [Tauri](https://tauri.app). I
 
 Download `Chronicles-<version>-universal.dmg` from [Releases](https://github.com/leesj-dev/Chronicles/releases/latest), open it, and drag **Chronicles** into Applications. The same app runs on Apple silicon and Intel Macs.
 
+The app checks for updates automatically and offers **Check for updates…** in its menu bar. You can choose when to install an update and restart. Versions before 0.2.1 need to be replaced manually once.
+
 The app is not signed with an Apple Developer ID or notarized, so macOS blocks it the first time you open it. To allow it, either:
 
 - try to open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**, or
@@ -134,7 +136,7 @@ The macOS app and an installed binary keep their data in `~/Library/Application 
 
 ## Syncing another Mac
 
-Chronicles can merge the history of a second Mac over SSH. Set up an SSH host with batch (non-interactive) authentication that runs macOS on the same architecture, then:
+Chronicles can merge the history of a second Mac over SSH. Set up an SSH host with batch (non-interactive) authentication that runs macOS on the same architecture. Choose an SSH alias under **Device** to connect it. Alternatively run:
 
 ```sh
 engine/target/release/chronicles sync --host YOUR_SSH_HOST
@@ -142,7 +144,7 @@ engine/target/release/chronicles sync --host YOUR_SSH_HOST
 
 Sync copies the local binary to `~/.cache/chronicles/chronicles` on the remote when its SHA-256 differs, runs `chronicles report` there, and converts the result with the same code as the local scan, so shared events merge. Only normalized usage counters and costs are saved; conversation text and credentials never leave the remote. One remote is supported at a time, and syncing another host replaces it. The default host is `macmini`.
 
-After the first sync, the dashboard syncs the same host again whenever it opens and when you press Refresh. Local records appear first and the page updates when the remote arrives. If a sync fails, the header shows when the other Mac was last synced; hover for the reason. Demo mode never syncs.
+The dashboard syncs the same host again whenever it opens and when you press Refresh. Local records appear first and the page updates when the remote arrives. If a sync fails, the header shows the error or when the other Mac was last synced; hover for the reason. Demo mode never syncs.
 
 ## Command-line reference
 

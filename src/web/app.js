@@ -237,6 +237,21 @@ function calendarDatePicker(id, label) {
   for (const event of ["click", "keydown"]) cal.addEventListener(event, () => queueMicrotask(position));
 }
 for (const [id, label] of [["start-date", "From"], ["end-date", "To"]]) calendarDatePicker(id, label);
+let connectedHost = null;
+if (!window.CHRONICLES_DATA) {
+  try {
+    const response = await fetch("/api/ssh-hosts");
+    const result = await response.json();
+    connectedHost = result.selected;
+    for (const host of result.hosts) {
+      const option = document.createElement("option");
+      option.value = "ssh:" + host;
+      option.textContent = host;
+      $("device").append(option);
+    }
+  } catch {}
+}
+if (device === "macmini" && !connectedHost) device = "all";
 customSelect("metric", "Metric", Object.entries(METRICS));
 for (const [id, label] of [
   ["device", "Device"],
@@ -266,7 +281,7 @@ function controls() {
   $("hour-date").textContent = hourDate || "";
   $("hour-date").dateTime = hourDate || "";
   $("metric").value = metric;
-  $("device").value = device;
+  $("device").value = device === "macmini" && connectedHost ? "ssh:" + connectedHost : device;
   $("grouping").value = grouping;
   const available = historyHarnesses(rows, data?.harnessNames);
   const existing = new Map([...$("harnesses").children].map(group => [group.querySelector("button").dataset.focusKey.slice(8), group]));
@@ -930,10 +945,9 @@ function renderUpdated() {
   const timeZone = data.timezone || "UTC";
   const time = (value) => new Date(value).toLocaleString("en", {timeZone});
   const parts = ["Updated " + time(data.updatedAt), timeZone];
-  // importedAt exists only when another Mac has been synced before.
-  if (data.importedAt && syncing) parts.push("Syncing other Mac…");
-  else if (data.importedAt && syncError)
-    parts.push("Sync failed, other Mac as of " + time(data.importedAt));
+  if (syncing) parts.push("Syncing other Mac…");
+  else if (syncError)
+    parts.push(data.importedAt ? "Sync failed, other Mac as of " + time(data.importedAt) : "Other Mac sync failed: " + syncError);
   $("updated").textContent = parts.join(" · ");
   $("updated").title = syncError;
 }
@@ -1045,6 +1059,23 @@ async function refresh() {
   renderUpdated();
   if (result.synced) load();
 }
+async function connectHost(host) {
+  if (syncing) return;
+  syncing = true;
+  syncError = "";
+  renderUpdated();
+  try {
+    const response = await fetch("/api/sync", {method: "POST", headers: {"X-Chronicles-Sync": "1", "X-Chronicles-Host": host}});
+    if (!response.ok) throw Error("The server could not sync.");
+    const result = await response.json();
+    if (result.error || !result.synced) throw Error(result.error || "Sync unavailable.");
+    syncError = "";
+    connectedHost = host;
+    device = "macmini";
+    await load();
+  } catch (error) { syncError = error.message; }
+  finally { syncing = false; renderUpdated(); render(); }
+}
 $("all-harnesses").onclick = () => {
   const available = historyHarnesses(rows, data?.harnessNames).map(([key]) => key);
   const allSelected = available.every(key => harnesses.has(key));
@@ -1074,7 +1105,11 @@ $("metric").onchange = (e) => {
   render({racePosition});
 };
 $("device").onchange = (e) => {
-  device = e.target.value;
+  if (e.target.value.startsWith("ssh:")) {
+    const host = e.target.value.slice(4);
+    if (host !== connectedHost) { connectHost(host); return; }
+    device = "macmini";
+  } else device = e.target.value;
   render();
 };
 $("grouping").onchange = (e) => {

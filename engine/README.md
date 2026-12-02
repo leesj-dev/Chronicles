@@ -54,3 +54,11 @@ The app is signed ad hoc, so it opens on the Mac that built it. Before giving it
 Parsing and pricing come from `tokscale-core`, the MIT-licensed library of the [tokscale](https://github.com/junhoyeo/tokscale) project by Junho Yeo. `Cargo.toml` pins it at commit `b265e83`. To update it, change the revision and the version string in `src/report.rs`, then rebuild and run the parity tests.
 
 `src/events.rs`, `src/report.rs` and `src/rules.rs` are byte-identical in CrossBar, which pins the same tokscale-core revision. Change them in both repositories together; CrossBar's `script/compare_chronicles.py` checks them.
+
+### Publishing updates
+
+The app checks GitHub Releases for updates on launch and every 24 hours, and the menu bar also offers **Check for updates…**. Users choose whether to install and restart. The first updater-enabled version must be installed from the DMG manually.
+
+When the updater signing key is available, `scripts/build-dmg.sh` also creates a signed updater archive, its `.sig`, and `latest.json` in `dist/`. Without the default key it builds the DMG only; an explicitly configured missing key is an error. Upload all four files (including the DMG) to the GitHub release tagged `v<version>`; publish the release only after every asset is present. Update the version in `Cargo.toml`, `tauri.conf.json`, and the root `package.json` together. The updater uses the `latest` GitHub release, so prereleases must not be published as the stable latest release.
+
+The signing key is at `~/.config/chronicles/updater.key` by default, alongside its `.pub` file. Set `TAURI_SIGNING_PRIVATE_KEY_PATH` to use another path. Back up the private key securely: losing it prevents existing installations from accepting future updates. Never commit it or share it. This updater signature is separate from Apple's code signing and notarization; the current app remains ad hoc signed.

@@ -157,6 +157,9 @@ impl Site {
         if let Some(value) = request.headers().get(SYNC_HEADER) {
             local = local.header(SYNC_HEADER, value);
         }
+        if let Some(value) = request.headers().get("x-chronicles-host") {
+            local = local.header("x-chronicles-host", value);
+        }
         let response = match local.body(()) {
             Ok(local) => self.respond(local).await,
             Err(problem) => Err(io::Error::other(problem)),
@@ -213,9 +216,24 @@ impl Site {
         };
         let (content, mime) = match path {
             "/api/sync" if syncing => (
-                Bytes::from(serde_json::to_vec(&self.sync().await)?),
+                Bytes::from(serde_json::to_vec(
+                    &self
+                        .sync(
+                            request
+                                .headers()
+                                .get("x-chronicles-host")
+                                .and_then(|v| v.to_str().ok()),
+                        )
+                        .await,
+                )?),
                 "application/json",
             ),
+            "/api/ssh-hosts" => {
+                let host = if self.demo { None } else if let Some(remote) = &self.remote { remote.lock().await.saved_host() } else { None };
+                let mut hosts = if self.demo { Vec::new() } else { sync::ssh_aliases() };
+                if let Some(saved) = &host { if !hosts.contains(saved) { hosts.push(saved.clone()); } }
+                (Bytes::from(serde_json::to_vec(&json!({"hosts": hosts, "selected": host}))?), "application/json")
+            },
             "/api/demo" | "/api/usage" | "/api/local" => {
                 let report = if path == "/api/demo" || (self.demo && path != "/api/local") {
                     demo_report()
@@ -264,11 +282,16 @@ impl Site {
             .expect("valid response"))
     }
 
-    async fn sync(&self) -> Value {
+    async fn sync(&self, host: Option<&str>) -> Value {
         let Some(remote) = self.remote.as_ref().filter(|_| !self.demo) else {
             return json!({"synced": false});
         };
-        match remote.lock().await.refresh().await {
+        let remote = remote.lock().await;
+        let result = match host {
+            Some(host) => remote.connect(host).await,
+            None => remote.refresh().await,
+        };
+        match result {
             Ok(synced) => json!({"synced": synced}),
             Err(error) => json!({"synced": false, "error": error}),
         }

@@ -1,6 +1,6 @@
 [package]
 name = "chronicles"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 rust-version = "1.100"
 license = "MIT"
@@ -24,6 +24,8 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "process", "sync", "time"] }
+tauri-plugin-updater = { version = "2", optional = true }
+
 # The macOS app shell; see scripts/build-dmg.sh. Off by default so the CLI and CI build without WebKit.
 tauri = { version = "2", optional = true, features = ["tray-icon", "image-png"] }
 
@@ -31,7 +33,7 @@ tauri = { version = "2", optional = true, features = ["tray-icon", "image-png"] 
 tauri-build = { version = "2", optional = true , features = [] }
 
 [features]
-desktop = ["dep:tauri", "dep:tauri-build"]
+desktop = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-updater"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

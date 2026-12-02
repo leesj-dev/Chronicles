@@ -540,18 +540,21 @@ case "$7" in fixture.invalid:.cache/chronicles/chronicles.upload-*.tmp) ;; *) ex
             .read_line(&mut line)
             .unwrap();
         let address = line.trim().rsplit('/').next().unwrap().to_owned();
-        let post = || {
+        let post = |host: Option<&str>| {
             let mut stream = std::net::TcpStream::connect(&address).unwrap();
-            write!(stream, "POST /api/sync HTTP/1.1\r\nHost: {address}\r\nX-Chronicles-Sync: 1\r\nConnection: close\r\n\r\n").unwrap();
+            let host_header = host
+                .map(|host| format!("X-Chronicles-Host: {host}\r\n"))
+                .unwrap_or_default();
+            write!(stream, "POST /api/sync HTTP/1.1\r\nHost: {address}\r\nX-Chronicles-Sync: 1\r\n{host_header}Connection: close\r\n\r\n").unwrap();
             let mut response = String::new();
             stream.read_to_string(&mut response).unwrap();
             serde_json::from_str::<Value>(response.split_once("\r\n\r\n").unwrap().1).unwrap()
         };
-        let without_import = post();
+        let without_import = post(None);
         let called_without_import = fake.path().join("calls").exists();
-        assert!(fake.sync().env("DIGEST", "").status().unwrap().success());
+        assert_eq!(post(Some("fixture.invalid")), json!({"synced": true}));
         fs::write(fake.path().join("calls"), "").unwrap();
-        let with_import = post();
+        let with_import = post(None);
         server.kill().unwrap();
         server.wait().unwrap();
         assert_eq!(without_import, json!({"synced": false}));

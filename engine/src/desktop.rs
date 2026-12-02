@@ -6,7 +6,11 @@ use serde_json::json;
 use std::{
     error::Error,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
 };
 use tauri::{
     image::Image,
@@ -18,7 +22,67 @@ use tauri::{
     WebviewWindowBuilder, WindowEvent,
 };
 
+use tauri_plugin_updater::UpdaterExt;
+
 const WINDOW: &str = "main";
+static CHECKING_UPDATE: AtomicBool = AtomicBool::new(false);
+
+// Run native dialogs outside the UI thread. Arguments are passed separately, never as script.
+fn dialog(message: &str, confirm: bool) -> bool {
+    let script = if confirm {
+        "on run argv
+button returned of (display dialog (item 1 of argv) with title \"Chronicles\" buttons {\"Later\", \"Update and restart\"} default button 2)
+end run"
+    } else {
+        "on run argv
+display dialog (item 1 of argv) with title \"Chronicles\" buttons {\"OK\"} default button 1
+end run"
+    };
+    std::process::Command::new("/usr/bin/osascript")
+        .args(["-e", script, message])
+        .output()
+        .map(|result| {
+            result.status.success()
+                && (!confirm
+                    || String::from_utf8_lossy(&result.stdout).trim() == "Update and restart")
+        })
+        .unwrap_or(false)
+}
+
+fn check_for_updates(app: AppHandle, manual: bool) {
+    if CHECKING_UPDATE.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    tauri::async_runtime::spawn(async move {
+        let result = async {
+            let updater = app
+                .updater_builder()
+                .timeout(Duration::from_secs(30))
+                .build()?;
+            if let Some(update) = updater.check().await? {
+                let message = format!(
+                    "Chronicles {} is available. Install it and restart now?",
+                    update.version
+                );
+                if dialog(&message, true) {
+                    update.download_and_install(|_, _| {}, || {}).await?;
+                    app.restart();
+                }
+            } else if manual {
+                dialog("Chronicles is up to date.", false);
+            }
+            Ok::<(), tauri_plugin_updater::Error>(())
+        }
+        .await;
+        if let Err(error) = result {
+            eprintln!("chronicles: update check failed: {error}");
+            if manual {
+                dialog(&format!("Could not update Chronicles: {error}"), false);
+            }
+        }
+        CHECKING_UPDATE.store(false, Ordering::SeqCst);
+    });
+}
 
 /// Settings live next to the engine's other local state.
 fn settings_path(root: &Path) -> PathBuf {
@@ -81,6 +145,11 @@ pub fn run(root: PathBuf, config: std::io::Result<()>) -> Result<(), Box<dyn Err
     let dock = shows_in_dock(&settings);
 
     let app = tauri::Builder::default()
+        .plugin(
+            tauri_plugin_updater::Builder::new()
+                .target("macos-universal")
+                .build(),
+        )
         .register_asynchronous_uri_scheme_protocol("chronicles", move |_, request, responder| {
             let site = site.clone();
             tauri::async_runtime::spawn(async move {
@@ -93,6 +162,8 @@ pub fn run(root: PathBuf, config: std::io::Result<()>) -> Result<(), Box<dyn Err
             let open = MenuItem::with_id(app, "open", "Open Chronicles", true, None::<&str>)?;
             let dock_item =
                 CheckMenuItem::with_id(app, "dock", "Show in Dock", true, dock, None::<&str>)?;
+            let update =
+                MenuItem::with_id(app, "update", "Check for updates…", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit Chronicles", true, None::<&str>)?;
             let menu = Menu::with_items(
                 app,
@@ -100,6 +171,7 @@ pub fn run(root: PathBuf, config: std::io::Result<()>) -> Result<(), Box<dyn Err
                     &open,
                     &PredefinedMenuItem::separator(app)?,
                     &dock_item,
+                    &update,
                     &PredefinedMenuItem::separator(app)?,
                     &quit,
                 ],
@@ -119,10 +191,19 @@ pub fn run(root: PathBuf, config: std::io::Result<()>) -> Result<(), Box<dyn Err
                         // Leaving the Dock deactivates the app; bring the window back.
                         show_window(app);
                     }
+                    "update" => check_for_updates(app.clone(), true),
                     "quit" => app.exit(0),
                     _ => {}
                 })
                 .build(app)?;
+
+            let updater_app = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    check_for_updates(updater_app.clone(), false);
+                    tokio::time::sleep(Duration::from_secs(24 * 60 * 60)).await;
+                }
+            });
 
             let url = "chronicles://localhost/".parse()?;
             let window = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::CustomProtocol(url))
