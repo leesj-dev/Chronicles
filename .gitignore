@@ -1,11 +1,8 @@
 .local/
 imports/
-__pycache__/
-*.pyc
-node_modules/
 .DS_Store
+engine/target/
+engine/gen/
+dist/
 .env*
 exports/
-macos/.build/
-macos/build/
-engine/target/

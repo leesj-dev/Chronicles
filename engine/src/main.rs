@@ -72,6 +72,14 @@ fn run(cli: Cli, report_args: Option<&ArgMatches>) -> Result<(), Box<dyn Error>>
             return Ok(print_json(report::clients())?)
         }
         Some(command) => command,
+        #[cfg(feature = "desktop")]
+        None => {
+            // Opening Chronicles.app runs this binary without arguments.
+            let root = paths::root()?;
+            let config = paths::configure_engine(&root);
+            return chronicles::desktop::run(root, config);
+        }
+        #[cfg(not(feature = "desktop"))]
         None => {
             return Ok(Cli::command().print_help()?);
         }

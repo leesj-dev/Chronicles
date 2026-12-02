@@ -9,3 +9,5 @@ pub mod rules;
 pub mod sync;
 pub mod usage;
 pub mod web;
+#[cfg(feature = "desktop")]
+pub mod desktop;

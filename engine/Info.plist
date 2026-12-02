@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Start as a menu bar app; the "Show in Dock" setting promotes it at launch. -->
+	<key>LSUIElement</key>
+	<true/>
+	<!-- Assets.car holds the layered icon from design/Chronicles.icon (macOS 26); older systems use the .icns. -->
+	<key>CFBundleIconName</key>
+	<string>Chronicles</string>
+</dict>
+</plist>

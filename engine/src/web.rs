@@ -35,7 +35,7 @@ fn embedded(file: &str) -> Option<(&'static str, &'static [u8])> {
         "analytics.mjs" => asset!("analytics.mjs", "text/javascript"),
         "style.css" => asset!("style.css", "text/css"),
         "shadcn.css" => asset!("shadcn.css", "text/css"),
-        "favicon.svg" => asset!("favicon.svg", "image/svg+xml"),
+        "favicon.png" => asset!("favicon.png", "image/png"),
         "Geist.woff2" => asset!("Geist.woff2", "font/woff2"),
         _ => None,
     }
@@ -92,7 +92,7 @@ pub fn demo_report() -> Value {
     report
 }
 
-struct Site {
+pub struct Site {
     collector: Option<Mutex<Collector>>,
     demo: bool,
     web_dir: Option<PathBuf>,
@@ -109,12 +109,7 @@ pub async fn serve(
 ) -> io::Result<()> {
     let listener = TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
     println!("Chronicles: http://{}", listener.local_addr()?);
-    let site = Arc::new(Site {
-        collector: collector.map(Mutex::new),
-        demo,
-        web_dir,
-        remote: remote.map(Mutex::new),
-    });
+    let site = Arc::new(Site::new(demo, web_dir, collector, remote));
     loop {
         let (stream, _) = listener.accept().await?;
         let site = site.clone();
@@ -132,6 +127,55 @@ pub async fn serve(
 }
 
 impl Site {
+    pub fn new(
+        demo: bool,
+        web_dir: Option<PathBuf>,
+        collector: Option<Collector>,
+        remote: Option<sync::Remote>,
+    ) -> Self {
+        Self {
+            collector: collector.map(Mutex::new),
+            demo,
+            web_dir,
+            remote: remote.map(Mutex::new),
+        }
+    }
+
+    /// Answers a request from the desktop app's own webview, which loads the dashboard
+    /// through a custom URL scheme. Only that webview can reach the scheme, so the
+    /// loopback Host check does not apply; the sync header check still does.
+    pub async fn respond_in_app<B>(&self, request: Request<B>) -> Response<Vec<u8>> {
+        let mut local = Request::builder()
+            .method(request.method().clone())
+            .uri(
+                request
+                    .uri()
+                    .path_and_query()
+                    .map_or("/", |path| path.as_str()),
+            )
+            .header(header::HOST, "localhost");
+        if let Some(value) = request.headers().get(SYNC_HEADER) {
+            local = local.header(SYNC_HEADER, value);
+        }
+        let response = match local.body(()) {
+            Ok(local) => self.respond(local).await,
+            Err(problem) => Err(io::Error::other(problem)),
+        };
+        let response = response.unwrap_or_else(|problem| {
+            error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                &problem.to_string(),
+                "Server got itself in trouble",
+            )
+        });
+        let (parts, body) = response.into_parts();
+        let body = match http_body_util::BodyExt::collect(body).await {
+            Ok(body) => body.to_bytes().to_vec(),
+            Err(never) => match never {},
+        };
+        Response::from_parts(parts, body)
+    }
+
     async fn respond<B>(&self, request: Request<B>) -> io::Result<Response<Full<Bytes>>> {
         let syncing = request.method() == Method::POST && request.uri().path() == "/api/sync";
         if request.method() != Method::GET && !syncing {
@@ -279,24 +323,14 @@ pub fn export(path: &Path, report: &Value) -> io::Result<()> {
     let json = report.to_string().replace('<', "\\u003c");
     page = page.replace("<script type=\"module\" src=\"/app.js\"></script>",
         &format!("<script>window.CHRONICLES_DATA={json};</script><script type=\"module\">{analytics}\n{app}</script>"));
-    let favicon = url_quote(embedded_text("favicon.svg"));
+    let favicon = STANDARD.encode(embedded("favicon.png").unwrap().1);
     page = page
         .replace("href=\"/\"", "href=\"#\"")
-        .replace("/favicon.svg", &format!("data:image/svg+xml,{favicon}"));
+        .replace("/favicon.png", &format!("data:image/png;base64,{favicon}"));
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
     std::fs::write(path, page)
-}
-
-fn url_quote(text: &str) -> Cow<'_, str> {
-    const ESCAPE: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
-        .remove(b'-')
-        .remove(b'_')
-        .remove(b'.')
-        .remove(b'~')
-        .remove(b'/');
-    percent_encoding::utf8_percent_encode(text, ESCAPE).into()
 }
 
 #[cfg(test)]
@@ -334,6 +368,34 @@ mod tests {
                 .body(())
                 .unwrap();
             assert_eq!(site.respond(request).await.unwrap().status(), 404);
+        });
+    }
+
+    #[test]
+    fn app_webview_requests_use_the_custom_scheme_path() {
+        let site = Site::new(true, None, None, None);
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        runtime.block_on(async {
+            let get = |uri| Request::get(uri).body(()).unwrap();
+            for (uri, status) in [
+                ("chronicles://localhost/", 200),
+                ("chronicles://localhost/api/usage?refresh=1", 200),
+                ("chronicles://localhost/private.json", 404),
+            ] {
+                let response = site.respond_in_app(get(uri)).await;
+                assert_eq!(response.status(), status, "{uri}");
+            }
+            let index = site.respond_in_app(get("chronicles://localhost/")).await;
+            assert_eq!(index.headers()[header::CONTENT_SECURITY_POLICY], CSP);
+            assert_eq!(index.body().as_slice(), embedded("index.html").unwrap().1);
+            for (header, status) in [(None, 403), (Some(SYNC_HEADER), 200)] {
+                let mut request = Request::post("chronicles://localhost/api/sync");
+                if let Some(name) = header {
+                    request = request.header(name, "1");
+                }
+                let response = site.respond_in_app(request.body(()).unwrap()).await;
+                assert_eq!(response.status(), status);
+            }
         });
     }
 
@@ -402,7 +464,7 @@ mod tests {
                 "/analytics.mjs",
                 "/style.css",
                 "/shadcn.css",
-                "/favicon.svg",
+                "/favicon.png",
                 "/Geist.woff2",
                 "/api/demo",
                 "/api/usage?refresh=1",

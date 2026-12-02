@@ -19,12 +19,19 @@ http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 memchr = "2"
-percent-encoding = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 sha2 = "0.10"
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "net", "process", "sync", "time"] }
+# The macOS app shell; see scripts/build-dmg.sh. Off by default so the CLI and CI build without WebKit.
+tauri = { version = "2", optional = true, features = ["tray-icon", "image-png"] }
+
+[build-dependencies]
+tauri-build = { version = "2", optional = true , features = [] }
+
+[features]
+desktop = ["dep:tauri", "dep:tauri-build"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
