@@ -170,19 +170,8 @@
     </div>
     <details class="method">
       <summary>How these records are counted</summary>
-      <p>
-        Requests / calls treats each message the engine reads as one unit,
-        so a harness that saves one record per turn
-        and one that saves one per model call are not directly comparable.
-        Daily
-        averages include days with no activity. Model transitions start a
-        chapter when a new model has at least 3 records and 0.5% of requests
-        in the selected range; boundaries are at least 7 days apart. These are
-        records preserved on your devices, not billing or a complete account
-        history.
-      </p>
-      <h3>API-equivalent cost (USD)</h3>
-      <p>Each message is priced on its own by tokscale-core at current rates, including long-context tiers, 1-hour cache writes, reasoning tokens and service tiers. Rates come from LiteLLM, OpenRouter and models.dev as tokscale-core resolves them. When a source records a cost, tokscale-core uses that amount. These are API-equivalent estimates at current rates, not subscription spending or a bill; older records use today's rates. Records without a reported cost or an applicable rate stay unpriced and are counted in the coverage note, as are events imported from another device before costs were recorded (run sync again).</p>
+      <p>Requests count each message the engine reads, so a harness that logs every turn and one that logs every model call are not directly comparable. Daily averages include idle days. A new chapter starts when a model reaches 3 records and 0.5% of requests, at least 7 days after the previous one.</p>
+      <p>Costs are API-equivalent estimates in USD at today's rates, or the amount the source recorded. They are not a bill. Records without a price are left out of the total and counted in the coverage note.</p>
     </details>
   </main>
 </body>

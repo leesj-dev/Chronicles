@@ -1,167 +1,187 @@
-# Chronicles
+<p align="center"><img src="design/Chronicles.png" width="128" alt="Chronicles icon" /></p>
 
-**Your AI usage story across models, harnesses, and time.**
+<h1 align="center">Chronicles</h1>
 
-Chronicles is an open-source dashboard for exploring your AI usage history. Compare daily model usage, see when your model mix changed, and bring together records from multiple devices. The `chronicles` Rust binary serves the embedded vanilla JavaScript dashboard and collects local history. No account or Python installation is required.
+<p align="center"><b>Your AI usage story across models, harnesses, and time.</b></p>
 
-### Daily timeline
+Chronicles is an open-source, local-first dashboard for your AI coding history. It reads the usage records that Codex, Claude Code, Copilot, Antigravity and other harnesses already keep on your machine, prices every message, and shows how your model mix changed over time, across one Mac or two.
 
-Compare daily usage by model with stacked bars and a shared color palette.
+A single Rust binary, `chronicles`, collects the history and shows the dashboard, either as a macOS menu bar app or as a local web server. No account, no cloud service, no Python.
 
-![Daily timeline with fictional data](docs/daily.png)
+<table>
+  <tr>
+    <td width="33%" valign="top"><a href="docs/daily.png"><img src="docs/daily.png" alt="Daily timeline" /></a></td>
+    <td width="33%" valign="top"><a href="docs/chapters.png"><img src="docs/chapters.png" alt="Model chapters" /></a></td>
+    <td width="33%" valign="top"><a href="docs/race.png"><img src="docs/race.png" alt="Ranking race" /></a></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>Daily timeline</b>: usage per model, day by day or hour by hour</td>
+    <td valign="top"><b>Model chapters</b>: how the mix shifts from one period to the next</td>
+    <td valign="top"><b>Ranking race</b>: replay model rankings over time</td>
+  </tr>
+</table>
 
-### Model chapters
+<sub>All screenshots show fictional demo records.</sub>
 
-See how your model mix changes across chapters. Circle area shows total usage; bars compare daily averages.
+## Features
 
-![Model chapters with fictional data](docs/chapters.png)
+### Views
 
-### Ranking race
+- **Daily timeline**: stacked daily bars per model with tooltips. Switch to **Hourly**, or click a bar, to inspect a single day hour by hour; arrows step through days inside the selected range.
+- **Model chapters**: splits the range into chapters by model transitions, 7-day intervals, or calendar months. Circle area shows each model's total; the bar above compares daily averages on a shared scale, and badges show each harness's share.
+- **Ranking race**: animates model rankings using the last 7 days, the last 30 days, or cumulative usage. Play, pause, scrub to a date, and choose 1x, 2x, or 4x speed.
 
-Replay model rankings over time using a 7-day window, a 30-day window, or cumulative usage. Pause, scrub to a date, and choose 1x, 2x, or 4x playback.
+### Controls
 
-![Ranking race with fictional data](docs/race.png)
+- **Metric**: requests, total/input/output tokens, cache read/write, or **estimated cost** in USD. Every view, total and export uses the same metric and colors.
+- **Harnesses and models**: toggle each one or select/deselect all. Newly seen models are selected automatically; models you turn off stay off.
+- **Device**: all devices, this device, or the Mac imported over SSH (see [Syncing another Mac](#syncing-another-mac)).
+- **Exclude automatic reviews**: hides Codex auto-review calls (on by default).
+- **Date range**: drag the range slider, pick dates from the calendars, or use the 7/30/90-day and all-time presets.
+- **Export CSV**: the current selection, including estimated cost and the number of unpriced records.
 
-All screenshots use fictional demo records.
+The sidebar shows the total, daily (or hourly) average and model count for the current selection. The page follows the system light/dark appearance.
 
-## Native macOS app (in development)
+### macOS app
 
-A fully native macOS port is underway in [`macos/`](macos/README.md), using Swift and SwiftUI/AppKit, with a native Canvas daily timeline. The first slice includes the daily timeline, filters, CSV export, JSON report opening, and Codex/Claude Code collection. The app starts with fictional demo records and runs without Python, WebKit, or a local server. macOS 14+ and Swift 6 are required to build it.
+The app is the same `chronicles` binary built with [Tauri](https://tauri.app). It shows the dashboard in the system WebKit view and answers it in the same process, so it opens no network port.
 
-```sh
-macos/scripts/build-app.sh
-open macos/build/Chronicles.app
-```
+- **Menu bar or Dock**: Chronicles lives in the menu bar. Turn on **Show in Dock** in its menu to add a Dock icon as well; the change applies immediately and is remembered.
+- **Closing the window** keeps Chronicles in the menu bar. Choose **Quit Chronicles** to quit.
+- **Syncing**: the app syncs another Mac the same way the web dashboard does.
+- **Command line**: `Chronicles.app/Contents/MacOS/chronicles` is also the full command-line tool.
 
-The native app is not yet at feature parity with the web version. See the [port status and verification instructions](macos/README.md).
+## Getting started
 
-## Quick start
-
-Requires a modern browser and **Rust 1.98** (installed through [rustup](https://rustup.rs); `engine/rust-toolchain.toml` selects it). Node.js 20+ is optional for development checks. The first build downloads tokscale-core and takes a few minutes.
+You need **Rust 1.98** through [rustup](https://rustup.rs) (`engine/rust-toolchain.toml` selects it). The first build downloads tokscale-core and takes a few minutes.
 
 ```sh
 git clone https://github.com/leesj-dev/Chronicles.git
 cd Chronicles
+```
+
+### Build the macOS app
+
+This also needs Node.js, because the build script runs the Tauri CLI with `npx`:
+
+```sh
+scripts/build-dmg.sh
+open dist/Chronicles-*.dmg
+```
+
+Drag **Chronicles** into Applications and open it. The build is signed ad hoc, so it opens on the Mac that built it; a copy downloaded elsewhere is blocked by Gatekeeper until it is signed with a Developer ID and notarized. See the [engine README](engine/README.md#macos-app) for build details.
+
+### Run from the command line (macOS or Linux)
+
+```sh
 (cd engine && cargo build --release --locked)
 engine/target/release/chronicles serve
 ```
 
-Open [localhost:8768](http://127.0.0.1:8768/). The first scan can take a while for large histories.
+Open [127.0.0.1:8768](http://127.0.0.1:8768/) in any modern browser. The first scan of a large history can take a while; later scans reuse caches.
 
-To explore fictional sample data:
+### Try it with demo data
 
 ```sh
 engine/target/release/chronicles serve --demo
 ```
 
-`--offline` makes the engine price from cached rates only. The same flag is available on `export`, `report`, and `sync`. If no local usage records are found, the app automatically shows a preview demo with a clear notice. Refresh checks for local records again. Demo screenshots and `examples/demo.json` contain fictional records only.
+If no local usage records are found, the dashboard falls back to the same fictional demo and says so.
 
-## Explore your history
+## Data
 
-- **Daily timeline:** stacked daily bars with model tooltips and shared model colors.
-- **Model chapters:** ranked circles with model names directly above them. Circle area represents total usage; bars use a common scale to compare daily averages across chapters.
-- **Ranking race:** animate model rankings for the selected metric and filters. Rolling windows include available history before the selected start date; cumulative usage starts at that date. At 1x, playback advances by two dates per second.
-- **Filters:** select models and harnesses individually or select/deselect all. Newly found models are selected automatically; models you deselect stay off. When upgrading from an older saved selection, current models are selected once because the old settings did not track which models had been seen. Only harnesses with loaded usage records appear; changing chart filters keeps that list stable.
-- **Summary and models:** see the selected-period total, daily average, and model count beside the chart. Toggle models from the list; on small screens, the panels stack vertically.
-- **Numbers:** request counts stay unabridged (for example, `11,680`), and request averages use at most one decimal place. Abbreviated token values use two decimal places (for example, `130.50M`).
-- **Metrics:** requests/calls, total/input/output tokens, cache read/write, and estimated cost. All visualizations use the same metrics and colors.
-- **Date range:** drag either endpoint, choose dates in the calendar popovers, or choose a preset. Calendars support month navigation and keyboard selection and disable dates outside the available or selected range.
-- **Chapter boundaries:** model transitions, 7-day intervals, or calendar months.
-- **Export CSV:** exports the current selection, including estimated cost and the number of unpriced records.
-- **Appearance:** automatically follows system light/dark mode.
+### Supported sources
 
-Transition chapters begin when a new model appears with at least 3 records and 0.5% of selected requests. Boundaries stay at least 7 days apart. Filtering recalculates chapters, and daily averages include inactive days.
-
-## Supported sources
-
-Chronicles collects through the Rust engine in [`engine/`](engine/README.md), which reads local history with [tokscale-core](https://github.com/junhoyeo/tokscale)'s parsers and prices every message. One requests/calls unit is one message the engine reads. Main harnesses:
+Collection runs in the Rust engine ([`engine/`](engine/README.md)), which uses the parsers and pricing of [tokscale-core](https://github.com/junhoyeo/tokscale).
 
 | Harness | Notes |
 | --- | --- |
 | Codex | Sessions and archived sessions, including compressed archives |
 | Claude Code | Response messages carrying usage |
-| Copilot | Local history, including VS Code Chat requests stored without token counts. Those requests contribute to request totals only. |
+| Copilot | Local history, including VS Code Chat requests that tokscale-core skips. Requests stored without token counts add to request totals only. |
 | Antigravity (IDE extension and CLI, shown as one harness), Grok, OpenCode | Read by the engine |
-| Aside, Gemini CLI, Amp and others | Local history from tokscale-core parsers. The page uses the display names supplied by the engine. |
+| Aside, Gemini CLI, Amp and others | Any local history tokscale-core can parse, shown with the engine's display names |
 
-See the [engine README](engine/README.md) for collection options. Duplicate records across copies, forks and imported devices are merged by the engine's dedup keys. Deleted or unpreserved records cannot be recovered.
+Duplicates across copies, forks and synced devices are merged by the engine's dedup keys. Deleted or unpreserved records cannot be recovered. Cursor keeps usage only behind its private dashboard API, so Chronicles omits it.
 
-Cursor usage is available only through its private dashboard API, so Chronicles omits it from local scans and SSH sync. Chronicles no longer reads old `.local/cursor-history.json` or `.local/imports/cursor.csv` files.
+### How records are counted
 
-On macOS and Linux, parser diagnostics beginning with `Warning:` appear in the page’s error list.
+- **Requests** count each message the engine reads, so a harness that logs every turn and one that logs every model call are not directly comparable.
+- **Tokens** keep cached input apart from uncached input; output includes reasoning tokens.
+- **Estimated cost** is an API-equivalent figure in USD at today's rates, or the amount the source recorded. It is not a bill, and records without a price are counted in a coverage note.
+- **Chapters** start when a model reaches 3 records and 0.5% of requests, at least 7 days after the previous one. Daily averages include idle days.
+- **Dates** follow the system timezone. To override it, set an IANA name and restart:
 
-### History & account limits
+  ```sh
+  CHRONICLES_TIMEZONE=Asia/Seoul engine/target/release/chronicles serve
+  ```
 
-An optional integration with [OpenUsage](https://github.com/robinebers/openusage), the macOS app, displays account metrics for **Claude, Codex, Cursor, Antigravity, Copilot, Devin, Grok, Ollama, OpenCode, OpenRouter, and Z.ai**. Start OpenUsage and enable the providers you use. Chronicles reads its loopback API at `127.0.0.1:6736`; OpenUsage manages account authentication and polling.
+### Where data lives
 
-Only available metrics are shown, and this panel is hidden in demo mode. Snapshots are cached for up to 30 seconds and display the upstream update time. Multi-account responses are supported. OpenUsage is optional for native history and demo mode.
+The macOS app and an installed binary keep their data in `~/Library/Application Support/Chronicles` on macOS, or `${XDG_DATA_HOME:-$HOME/.local/share}/Chronicles` on Linux. Run from a checkout, Chronicles uses `.local/` (gitignored) instead: tokscale caches in `.local/engine` and the SSH import in `.local/imports/macmini.json`. Set `TOKSCALE_CONFIG_DIR` to move the cache.
 
-Quotas, balances, and spend windows do not become dated model records. The bridge supplies no historical model ledger for Devin, Ollama, OpenRouter, or Z.ai. Ollama here refers to Ollama Cloud limits. Currency values stay separate from token and request totals.
+## Syncing another Mac
 
-## Timezone and other devices
-
-Dates use the system timezone automatically (for example, `Asia/Seoul` on a Mac configured for Korean time). Chronicles checks `TZ`, `/etc/localtime`, and `/etc/timezone`, falling back to UTC if no IANA timezone is available. Restart the server after changing the system timezone. To override it, set an IANA timezone before launching:
-
-```sh
-CHRONICLES_TIMEZONE=Asia/Seoul engine/target/release/chronicles serve
-```
-
-To import another Mac, configure an SSH host with batch authentication that runs macOS on the same architecture as this Mac, then run:
+Chronicles can merge the history of a second Mac over SSH. Set up an SSH host with batch (non-interactive) authentication that runs macOS on the same architecture, then:
 
 ```sh
 engine/target/release/chronicles sync --host YOUR_SSH_HOST
 ```
 
-Sync defaults to the SSH host `macmini`. It copies the local binary to `~/.cache/chronicles/chronicles` on the remote when its SHA-256 differs, runs `chronicles report` there, and converts its output with the same code the local scan uses, so shared events get identical ids and merge. A remote of another OS or architecture is refused. Only normalized usage counters and costs are saved in `.local/imports/macmini.json`; conversation text and credentials are not copied. Dates use each report's timezone setting on this computer. One remote snapshot is supported, and syncing another host replaces it.
+Sync copies the local binary to `~/.cache/chronicles/chronicles` on the remote when its SHA-256 differs, runs `chronicles report` there, and converts the result with the same code as the local scan, so shared events merge. Only normalized usage counters and costs are saved; conversation text and credentials never leave the remote. One remote is supported at a time, and syncing another host replaces it. The default host is `macmini`.
 
-After the first sync, `chronicles serve` repeats it for the same host when the page opens and when you press Refresh. Local records appear first and the page updates when the sync finishes. Returning to the window rereads local records without SSH. If a sync fails, the header shows when the other Mac was last synced; hover over it for the reason. `serve --offline` also syncs with cached rates, and `serve --demo` never syncs. Imports written before costs were recorded load as unpriced rows; run sync again to fill in costs.
+After the first sync, the dashboard syncs the same host again whenever it opens and when you press Refresh. Local records appear first and the page updates when the remote arrives. If a sync fails, the header shows when the other Mac was last synced; hover for the reason. Demo mode never syncs.
 
-## Standalone HTML
+## Command-line reference
+
+```text
+chronicles serve  [--port 8768] [--demo] [--offline] [--web-dir DIR]
+chronicles export PATH [--demo] [--offline]
+chronicles sync   [--host macmini] [--offline]
+chronicles report [--offline] [--clients a,b] [--exclude a,b] [--home DIR]
+chronicles --list-clients
+```
+
+`--offline` prices from cached rates only. See the [engine README](engine/README.md) for the report format and collection details.
+
+### Standalone HTML
 
 ```sh
 engine/target/release/chronicles export exports/Chronicles.html
 engine/target/release/chronicles export exports/demo.html --demo
 ```
 
-Open the resulting file directly in a browser. All three visualizations and their filters work offline. HTML snapshots contain the complete exported record set and available account metrics; CSV exports follow the current selection. Keep personal snapshots private unless you intend to share your usage history.
-
-## Counting and coverage
-
-Requests/calls treats each message alike for approximate usage-pattern comparisons. It does not imply equal work, compute, or billing. Harnesses that save one record per turn and ones that save one per model call are not directly comparable.
-
-tokscale-core uses the cost the source reports when available. Otherwise, it estimates the cost per message at current rates from LiteLLM, OpenRouter and models.dev. The totals represent API-equivalent usage costs. Records without a reported cost or an applicable rate stay unpriced and are counted in a coverage note. See [docs/cost-and-hourly.md](docs/cost-and-hourly.md).
-
-Cached input stays separate from uncached input; output includes reasoning tokens.
-
-## Project structure
-
-```text
-engine/              Chronicles Rust crate
-  src/               Collector, HTTP server, export, and SSH sync
-  tests/fixtures/    Fictional JSON captured from the previous implementation
-src/web/             Embedded HTML, CSS, vanilla JavaScript, and analytics
-examples/            Fictional demo records
-tests/               JavaScript tests
-docs/                Demo screenshots and accounting documentation
-.local/              Private caches and imports when run from a checkout
-```
-
-Chronicles looks for a checkout above the working directory, then above the binary. When installed elsewhere, it stores data under `~/Library/Application Support/Chronicles` on macOS or `${XDG_DATA_HOME:-$HOME/.local/share}/Chronicles` on Linux. Within that root it uses `.local/engine` for tokscale caches and `.local/imports/macmini.json` for the SSH snapshot. Set `TOKSCALE_CONFIG_DIR` to override the cache directory.
+The file opens directly in a browser and works offline with all views and filters. It embeds the full exported record set, costs and hourly data, so keep personal snapshots private unless you mean to share them.
 
 ## Development
 
-Use `serve --web-dir src/web` to serve browser assets from disk during development. Rebuild and restart the binary to pick up changes to embedded assets and demo data.
+```text
+engine/      Rust crate: collector, HTTP server, export, SSH sync, macOS app
+src/web/     Embedded HTML, CSS, vanilla JavaScript and analytics
+design/      App icon (Icon Composer document), menu bar icon and favicon
+scripts/     macOS app and DMG build
+examples/    Fictional demo records
+tests/       JavaScript tests
+docs/        Screenshots
+```
+
+Serve browser assets from disk while you work with `serve --web-dir src/web`; rebuild the binary to pick up changes to embedded assets and demo data. Node.js 20+ runs the checks:
 
 ```sh
 npm run check
 node --test tests/
 (cd engine && cargo test --locked)
+(cd engine && cargo test --locked --features desktop)   # macOS app
 ```
 
-Rust tests use fictional reports, an isolated home, and fake SSH commands. See [CONTRIBUTING.md](CONTRIBUTING.md) for contribution guidelines.
+Rust tests use fictional reports, an isolated home and fake SSH commands. The app icon is an [Icon Composer](https://developer.apple.com/icon-composer/) document with a Liquid Glass version for macOS 26 and a flat fallback for earlier releases. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Privacy and license
+## Privacy
 
-The server binds only to loopback, validates Host, serves an explicit asset allowlist, and uses a same-origin content policy. No analytics, external fonts, remote scripts, or conversation uploads. Private imports, exports, and caches are gitignored. Account-limit metrics come from OpenUsage over loopback.
+The macOS app serves the dashboard inside its own process without opening a port. The command-line server binds only to loopback, validates the `Host` header, serves an explicit asset allowlist, and sets a same-origin content policy. Starting a sync requires a custom request header, so other sites cannot trigger SSH. There are no analytics, external fonts, remote scripts, or conversation uploads.
 
-[MIT](LICENSE). Independent project; not affiliated with OpenAI, Anthropic, GitHub, Google, or the upstream projects. Controls derive from [shadcn-html](https://github.com/codylindley/shadcn-html) under MIT; the full notice is retained in `src/web/shadcn.css`. Nova styling follows [shadcn/ui](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/styles/style-nova.css). The refresh icon is from [Lucide](https://github.com/lucide-icons/lucide) under ISC; its notice is retained in `src/web/index.html`.
+## License
+
+[MIT](LICENSE). Chronicles is an independent project and is not affiliated with OpenAI, Anthropic, GitHub, Google, or the upstream projects.
+
+The macOS app uses [Tauri](https://github.com/tauri-apps/tauri) (MIT/Apache-2.0). Controls derive from [shadcn-html](https://github.com/codylindley/shadcn-html) (MIT; notice retained in `src/web/shadcn.css`), and the Nova styling follows [shadcn/ui](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/styles/style-nova.css). The refresh icon is from [Lucide](https://github.com/lucide-icons/lucide) (ISC; notice retained in `src/web/index.html`).
