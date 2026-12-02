@@ -53,25 +53,37 @@ The app is the same `chronicles` binary built with [Tauri](https://tauri.app). I
 
 ## Getting started
 
-You need **Rust 1.98** through [rustup](https://rustup.rs) (`engine/rust-toolchain.toml` selects it). The first build downloads tokscale-core and takes a few minutes.
+### Download the macOS app
+
+Download `Chronicles-<version>-arm64.dmg` from [Releases](https://github.com/leesj-dev/Chronicles/releases/latest), open it, and drag **Chronicles** into Applications. It needs an Apple silicon Mac.
+
+The app is not signed with an Apple Developer ID or notarized, so macOS blocks it the first time you open it. To allow it, either:
+
+- try to open it once, then go to **System Settings → Privacy & Security** and click **Open Anyway**, or
+- remove the download quarantine flag in Terminal:
+
+  ```sh
+  xattr -dr com.apple.quarantine /Applications/Chronicles.app
+  ```
+
+If you would rather not do that, build the app yourself as below. A build made on your own Mac opens without the warning.
+
+### Build the macOS app yourself
+
+You need **Rust 1.98** through [rustup](https://rustup.rs) (`engine/rust-toolchain.toml` selects it) and Node.js, because the build script runs the Tauri CLI with `npx`. The first build downloads tokscale-core and takes a few minutes.
 
 ```sh
 git clone https://github.com/leesj-dev/Chronicles.git
 cd Chronicles
-```
-
-### Build the macOS app
-
-This also needs Node.js, because the build script runs the Tauri CLI with `npx`:
-
-```sh
 scripts/build-dmg.sh
 open dist/Chronicles-*.dmg
 ```
 
-Drag **Chronicles** into Applications and open it. The build is signed ad hoc, so it opens on the Mac that built it; a copy downloaded elsewhere is blocked by Gatekeeper until it is signed with a Developer ID and notarized. See the [engine README](engine/README.md#macos-app) for build details.
+Drag **Chronicles** into Applications and open it. See the [engine README](engine/README.md#macos-app) for build details.
 
 ### Run from the command line (macOS or Linux)
+
+With Rust 1.98 installed as above, build and start the server from the checkout:
 
 ```sh
 (cd engine && cargo build --release --locked)
