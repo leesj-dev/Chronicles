@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - Add a macOS app: `scripts/build-dmg.sh` builds the engine with Tauri into `Chronicles.app` and a `.dmg`. The dashboard runs in the system WebKit view and is served in-process without a port. The app lives in the menu bar, and **Show in Dock** adds a Dock icon. The SwiftUI port in `macos/` is removed.
 - New app icon, made in Icon Composer with a Liquid Glass version for macOS 26, plus a matching menu bar icon. The dashboard favicon is now a PNG render of the same icon.
