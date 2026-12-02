@@ -15,17 +15,21 @@ export PATH
 # A separate target directory keeps `cargo build --release` (the CLI) untouched.
 export CARGO_TARGET_DIR="$ENGINE/target/desktop"
 
-cd "$ENGINE"
-npx --yes "$TAURI_CLI" build --features desktop --bundles app --ci -- --locked
+# One app for Apple silicon and Intel Macs; Tauri builds both and joins them with lipo.
+TARGET=universal-apple-darwin
+rustup target add --toolchain "$TOOLCHAIN" aarch64-apple-darwin x86_64-apple-darwin >/dev/null
 
-APP="$CARGO_TARGET_DIR/release/bundle/macos/Chronicles.app"
+cd "$ENGINE"
+npx --yes "$TAURI_CLI" build --target "$TARGET" --features desktop --bundles app --ci -- --locked
+
+APP="$CARGO_TARGET_DIR/$TARGET/release/bundle/macos/Chronicles.app"
 # Cargo's strip step needs rust-objcopy, which some rustup installs lack; strip here instead.
 strip -x "$APP/Contents/MacOS/chronicles"
 codesign --force --deep --sign - "$APP"
 codesign --verify --strict "$APP"
 
 VERSION="$(sed -n 's/^version = "\(.*\)"$/\1/p' "$ENGINE/Cargo.toml" | head -1)"
-DMG="$OUT/Chronicles-$VERSION-$(uname -m).dmg"
+DMG="$OUT/Chronicles-$VERSION-universal.dmg"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 ditto "$APP" "$STAGE/Chronicles.app"

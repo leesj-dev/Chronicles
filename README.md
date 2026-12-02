@@ -55,7 +55,7 @@ The app is the same `chronicles` binary built with [Tauri](https://tauri.app). I
 
 ### Download the macOS app
 
-Download `Chronicles-<version>-arm64.dmg` from [Releases](https://github.com/leesj-dev/Chronicles/releases/latest), open it, and drag **Chronicles** into Applications. It needs an Apple silicon Mac.
+Download `Chronicles-<version>-universal.dmg` from [Releases](https://github.com/leesj-dev/Chronicles/releases/latest), open it, and drag **Chronicles** into Applications. The same app runs on Apple silicon and Intel Macs.
 
 The app is not signed with an Apple Developer ID or notarized, so macOS blocks it the first time you open it. To allow it, either:
 
@@ -194,6 +194,14 @@ The macOS app serves the dashboard inside its own process without opening a port
 
 ## License
 
-[MIT](LICENSE). Chronicles is an independent project and is not affiliated with OpenAI, Anthropic, GitHub, Google, or the upstream projects.
+[MIT](LICENSE).
 
-The macOS app uses [Tauri](https://github.com/tauri-apps/tauri) (MIT/Apache-2.0). Controls derive from [shadcn-html](https://github.com/codylindley/shadcn-html) (MIT; notice retained in `src/web/shadcn.css`), and the Nova styling follows [shadcn/ui](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/styles/style-nova.css). The refresh icon is from [Lucide](https://github.com/lucide-icons/lucide) (ISC; notice retained in `src/web/index.html`).
+Chronicles builds on these projects:
+
+- [tokscale-core](https://github.com/junhoyeo/tokscale) by Junho Yeo (MIT) parses local history and prices each message.
+- [Tauri](https://github.com/tauri-apps/tauri) (MIT/Apache-2.0) runs the macOS app.
+- [Geist](https://github.com/vercel/geist-font) (SIL Open Font License 1.1) is the dashboard typeface; the license is in [`src/web/Geist-OFL.txt`](src/web/Geist-OFL.txt).
+- [shadcn-html](https://github.com/codylindley/shadcn-html) (MIT; notice in `src/web/shadcn.css`) provides the controls, styled after [shadcn/ui](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/styles/style-nova.css)'s Nova style.
+- [Lucide](https://github.com/lucide-icons/lucide) (ISC; notice in `src/web/index.html`) provides the refresh icon.
+
+Other Rust dependencies are listed in [`engine/Cargo.lock`](engine/Cargo.lock), each under its own license.
