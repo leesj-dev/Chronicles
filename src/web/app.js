@@ -922,103 +922,6 @@ $("race-speed").onchange = () => {
 };
 document.addEventListener("visibilitychange", () => { if (document.hidden) pauseRace(); });
 
-function renderSources() {
-  $("sources-panel").hidden = true;
-  $("sources").replaceChildren();
-  if (data.demo) return;
-  for (const [id, name] of Object.entries(HARNESSES)) {
-    const card = el("article", "source-card"),
-      history = rows.filter((r) => r.provider === id),
-      snapshots = (data.accountSnapshots || [])
-        .filter((s) => s.provider === id)
-        .map((s) => ({
-          ...s,
-          lines: (s.lines || []).filter(
-            (line) =>
-              line.label !== "Error" &&
-              !["no data", "no usage data", "—"].includes(
-                String(line.value || line.text || "").toLowerCase(),
-              ),
-          ),
-        }));
-    if (!snapshots.some((s) => s.lines?.length)) continue;
-    card.append(el("h3", "", name));
-    if (history.length)
-      card.append(
-        el(
-          "p",
-          "",
-          `${exact(history.reduce((n, r) => n + r.requests, 0))} history records`,
-        ),
-      );
-    for (const snapshot of snapshots) {
-      if (snapshot.plan) card.append(el("p", "", snapshot.plan));
-      if (snapshot.fetchedAt && !Number.isNaN(Date.parse(snapshot.fetchedAt)))
-        card.append(
-          el(
-            "p",
-            "",
-            "Account updated " +
-              new Date(snapshot.fetchedAt).toLocaleString("en"),
-          ),
-        );
-      for (const line of snapshot.lines) {
-        const row = el("div", "source-metric");
-        row.append(el("span", "", line.label));
-        let value = line.value || line.text || "No data";
-        if (
-          line.type === "progress" &&
-          Number.isFinite(line.used) &&
-          Number.isFinite(line.limit)
-        ) {
-          const kind = line.format?.kind;
-          value =
-            kind === "percent"
-              ? `${exact(line.used)}%`
-              : `${kind === "dollars" ? "$" : ""}${exact(line.used)} / ${exact(line.limit)}`;
-        }
-        row.append(el("strong", "", value));
-        if (line.type === "barChart") {
-          row.lastChild.textContent = "";
-          card.append(row);
-          const chart = el("div", "source-trend");
-          const max = Math.max(1, ...(line.points || []).map((p) => p.value));
-          for (const point of line.points || []) {
-            const bar = el("div");
-            bar.style.height = Math.max(1, (point.value / max) * 100) + "%";
-            bar.title = `${point.label}: ${point.valueLabel || exact(point.value)}`;
-            chart.append(bar);
-          }
-          chart.setAttribute("role", "img");
-          chart.setAttribute(
-            "aria-label",
-            `${name} ${line.label}: ${(line.points || []).map((p) => p.label + " " + (p.valueLabel || exact(p.value))).join(", ")}`,
-          );
-          card.append(chart);
-        } else card.append(row);
-        if (line.subtitle || line.note)
-          card.append(el("p", "", line.subtitle || line.note));
-        if (line.type === "progress" && line.limit > 0) {
-          const meter = el("progress");
-          meter.max = line.limit;
-          meter.value = Math.max(0, Math.min(line.used || 0, line.limit));
-          meter.setAttribute("aria-label", `${name} ${line.label}`);
-          card.append(meter);
-        }
-        if (line.resetsAt && !Number.isNaN(Date.parse(line.resetsAt)))
-          card.append(
-            el(
-              "p",
-              "",
-              "Resets " + new Date(line.resetsAt).toLocaleString("en"),
-            ),
-          );
-      }
-    }
-    $("sources").append(card);
-    $("sources-panel").hidden = false;
-  }
-}
 let latestLoad = 0,
   syncing = false,
   syncError = "";
@@ -1068,7 +971,6 @@ async function load(endpoint = "/api/usage", reset = false) {
     data = result;
     rows = normalize(data);
     isDemo = !!data.demo;
-    renderSources();
     const dates = rows.map((r) => r.date).sort();
     allModels = [...new Set(rows.map((r) => r.model))].sort();
     ({selected: models, known: knownModels} = reconcileModels(allModels, models, knownModels));

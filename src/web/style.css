@@ -765,42 +765,6 @@ label .select {
 .model-group {
   display: block;
 }
-.source-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 24px 32px;
-  margin-top: 16px;
-}
-.source-card {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  padding: 14px;
-}
-.source-card h3 {
-  font-size: 14px;
-  margin: 0 0 4px;
-}
-.source-card p {
-  font-size: 12px;
-}
-.source-metric {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding-top: 8px;
-  font-size: 12px;
-}
-.source-metric span {
-  color: var(--muted-foreground);
-}
-.source-metric strong {
-  font-weight: 500;
-}
-.source-card progress {
-  width: 100%;
-  height: 5px;
-  accent-color: var(--primary);
-}
 @media (max-width: 700px) {
   header {
     height: auto;
@@ -855,20 +819,6 @@ label .select {
     font-size: 14px;
     width: 132px;
   }
-}
-
-.source-trend {
-  display: flex;
-  align-items: end;
-  height: 48px;
-  gap: 2px;
-  margin-top: 10px;
-}
-.source-trend > div {
-  flex: 1;
-  min-width: 0;
-  background: var(--primary);
-  border-radius: 2px 2px 0 0;
 }
 
 /* Nova density: translated from shadcn/ui's official style-nova.css.
@@ -1136,8 +1086,6 @@ header {
 .hour-navigation time { font-size: 12px; font-variant-numeric: tabular-nums; }
 .day-hit[role="button"] { cursor: pointer; }
 .day-hit:focus-visible { outline: 2px solid var(--foreground); outline-offset: -2px; }
-.source-card { border-radius: 0; border: 0; border-top: 1px solid var(--line); padding: 16px 0; }
-#sources-panel { margin-top: 0; padding-top: 24px; border-top: 1px solid var(--line); }
 .race-columns, .race-row { grid-template-columns: 28px minmax(90px, 130px) minmax(0, 1fr) 90px; gap: 10px; }
 .race-axis { display: grid; align-items: end; padding: 8px 0 12px; color: var(--muted-foreground); font-size: 10px; }
 #race-unit { grid-column: 1 / 3; }

@@ -101,7 +101,7 @@ fn run(cli: Cli, report_args: Option<&ArgMatches>) -> Result<(), Box<dyn Error>>
                 web_dir,
             } => {
                 let zone = usage::timezone()?;
-                let collector = Collector::new(&root, offline, zone, config)?;
+                let collector = Collector::new(&root, offline, zone, config);
                 let remote = sync::Remote {
                     root,
                     binary: std::env::current_exe()?,
@@ -111,7 +111,7 @@ fn run(cli: Cli, report_args: Option<&ArgMatches>) -> Result<(), Box<dyn Error>>
                 web::serve(port, demo, web_dir, Some(collector), Some(remote)).await?;
             }
             Command::Export { path, offline, .. } => {
-                let report = Collector::new(&root, offline, usage::timezone()?, config)?
+                let report = Collector::new(&root, offline, usage::timezone()?, config)
                     .collect()
                     .await;
                 web::export(&path, &report)?;

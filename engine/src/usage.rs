@@ -164,7 +164,6 @@ pub fn aggregate(
     mut scan: Scan,
     import: Option<Result<Value, ()>>,
     zone: Tz,
-    account_snapshots: Vec<Value>,
     updated_at: &str,
 ) -> Value {
     let local_events = scan.events.ordered.len();
@@ -213,7 +212,6 @@ pub fn aggregate(
         })
         .collect();
     json!({
-        "accountSnapshots": account_snapshots,
         "rows": rows,
         "hourlyRows": hourly,
         "timezone": zone.name(),
@@ -308,7 +306,7 @@ mod tests {
             {"id":event_id(&json!(["engine","claude","k"])), "output":8},
             {"id":"old","provider":"claude","date":"2026-10-19","model":"m","input":10,"output":5,"cacheRead":2}
         ]});
-        let result = aggregate(scan, Some(Ok(import)), zone, vec![], "fixed");
+        let result = aggregate(scan, Some(Ok(import)), zone, "fixed");
         assert_eq!(report, original);
         assert_eq!(result["localEvents"], 1);
         assert_eq!(result["remoteEvents"], 2);

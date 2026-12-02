@@ -1,4 +1,4 @@
-use crate::{copilot, limits::Bridge, paths, prices::Prices, report, usage};
+use crate::{copilot, paths, prices::Prices, report, usage};
 use chrono_tz::Tz;
 use serde_json::Value;
 use std::{
@@ -15,7 +15,6 @@ const SCAN_TIMEOUT: Duration = Duration::from_secs(600);
 pub struct Collector {
     options: report::Options,
     import_path: PathBuf,
-    bridge: Bridge,
     prices: Prices,
     zone: Tz,
     config: io::Result<()>,
@@ -27,15 +26,14 @@ impl Collector {
         offline: bool,
         zone: Tz,
         config: io::Result<()>,
-    ) -> Result<Self, reqwest::Error> {
-        Ok(Self {
+    ) -> Self {
+        Self {
             options: report::Options::collect(offline),
             import_path: paths::import_path(root),
-            bridge: Bridge::new()?,
             prices: Prices::default(),
             zone,
             config,
-        })
+        }
     }
 
     pub async fn collect(&mut self) -> Value {
@@ -47,7 +45,6 @@ impl Collector {
             scan,
             read_import(&self.import_path),
             self.zone,
-            self.bridge.collect().await,
             &usage::now(),
         )
     }
@@ -169,7 +166,7 @@ mod tests {
             Err("could not read history".into()),
             b"noise\nWarning: busy\n",
         );
-        let report = usage::aggregate(scan, None, chrono_tz::UTC, Vec::new(), "fixed");
+        let report = usage::aggregate(scan, None, chrono_tz::UTC, "fixed");
         assert_eq!(report["engine"], Value::Null);
         assert_eq!(report["harnessNames"], json!({}));
         assert_eq!(report["rows"], json!([]));
@@ -200,7 +197,6 @@ mod tests {
             Default::default(),
             read_import(&import),
             chrono_tz::UTC,
-            Vec::new(),
             "fixed",
         );
         assert_eq!(report["errors"], json!(["SSH import could not be read"]));

@@ -248,10 +248,9 @@ test("small shares are readable and never claim zero usage", () => {
   assert.equal(percentage(1, 0), "—");
 });
 
-test("harness availability comes from history, never from account snapshots", () => {
+test("harness availability comes from history rows with usage", () => {
   const rows = normalize({
     rows: [{provider: "codex", model: "gpt-5.4", date: "2026-01-01", requests: 1, total: 10}],
-    accountSnapshots: [{provider: "cursor", lines: [{type: "progress", used: 20}]}],
   });
   assert.deepEqual(historyHarnesses(rows).map(([key]) => key), ["codex"]);
   assert.deepEqual(historyHarnesses([]), []);

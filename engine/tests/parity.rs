@@ -15,7 +15,7 @@ fn usage_matches_python_with_legacy_import_and_dst() {
     let mut scan = usage::convert(&fixture(RAW), New_York).unwrap();
     scan.errors = usage::warnings(WARNINGS);
     let import = fixture(include_str!("fixtures/macmini.json"));
-    let report = usage::aggregate(scan, Some(Ok(import)), New_York, vec![], "normalized");
+    let report = usage::aggregate(scan, Some(Ok(import)), New_York, "normalized");
     assert_eq!(report, fixture(include_str!("fixtures/usage.json")));
     let daily = report["rows"].as_array().unwrap();
     let hourly = report["hourlyRows"].as_array().unwrap();
@@ -51,7 +51,7 @@ fn sync_import_matches_python_and_preserves_local_ids() {
     assert_eq!(data, fixture(include_str!("fixtures/sync-import.json")));
     let original = fixture(RAW);
     let scan = usage::convert(&original, New_York).unwrap();
-    let report = usage::aggregate(scan, Some(Ok(data)), New_York, vec![], "normalized");
+    let report = usage::aggregate(scan, Some(Ok(data)), New_York, "normalized");
     assert_eq!(report["events"], 6);
     assert_eq!(report["localEvents"], 6);
     assert_eq!(report["remoteEvents"], 6);
@@ -102,7 +102,7 @@ fn report_conversion_rejects_bad_shape_and_counts_bad_messages() {
     assert!(usage::convert(&json!({"clients":[{}], "messages":[]}), New_York).is_err());
     assert!(usage::build_import(b"not json", b"", New_York, "fixed").is_err());
     let scan = usage::convert(&fixture(RAW), New_York).unwrap();
-    let report = usage::aggregate(scan, None, New_York, vec![], "normalized");
+    let report = usage::aggregate(scan, None, New_York, "normalized");
     assert_eq!(report["skipped"], 2);
     assert_eq!(report["files"], 0);
     assert_eq!(

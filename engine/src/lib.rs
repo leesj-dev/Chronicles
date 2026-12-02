@@ -1,7 +1,6 @@
 pub mod collector;
 pub mod copilot;
 pub mod events;
-mod limits;
 mod memory;
 pub mod paths;
 pub mod prices;

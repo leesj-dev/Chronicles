@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Remove the OpenUsage account-limits panel. The dashboard no longer contacts `127.0.0.1:6736`, `/api/usage` and HTML exports no longer carry `accountSnapshots`, and the engine drops its direct `reqwest` and `futures-util` dependencies.
 - A running dashboard downloads prices again once they are an hour old, so newly published model prices apply without a restart.
 - On macOS the dashboard server holds much less memory between scans.
 - Load usage much faster: VS Code Copilot Chat history is read in parallel, and unchanged session files are no longer read again on each scan.
