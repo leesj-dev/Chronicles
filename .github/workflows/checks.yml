@@ -10,7 +10,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: rustup toolchain install 1.98.0 --profile minimal --component clippy
+      - run: rustup toolchain install 1.100.0 --profile minimal --component clippy
       - run: npm run check
       - run: npm test
       - run: npm run test:collectors
@@ -19,6 +19,6 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install 1.98.0 --profile minimal --component clippy
+      - run: rustup toolchain install 1.100.0 --profile minimal --component clippy
       - run: cd engine && cargo clippy --locked --all-targets --features desktop -- -D warnings
       - run: cd engine && cargo test --locked --features desktop

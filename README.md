@@ -70,7 +70,7 @@ If you would rather not do that, build the app yourself as below. A build made o
 
 ### Build the macOS app yourself
 
-You need **Rust 1.98** through [rustup](https://rustup.rs) (`engine/rust-toolchain.toml` selects it), Node.js, because the build script runs the Tauri CLI with `npx`, and [cargo-about](https://github.com/EmbarkStudios/cargo-about) (`cargo install --locked --features cli cargo-about`), which writes the bundled crates' licenses into the app. The first build downloads tokscale-core and takes a few minutes.
+You need **Rust 1.100** through [rustup](https://rustup.rs) (`engine/rust-toolchain.toml` selects it), Node.js, because the build script runs the Tauri CLI with `npx`, and [cargo-about](https://github.com/EmbarkStudios/cargo-about) (`cargo install --locked --features cli cargo-about`), which writes the bundled crates' licenses into the app. The first build downloads tokscale-core and takes a few minutes.
 
 ```sh
 git clone https://github.com/leesj-dev/Chronicles.git
@@ -83,7 +83,7 @@ Drag **Chronicles** into Applications and open it. See the [engine README](engin
 
 ### Run from the command line (macOS or Linux)
 
-With Rust 1.98 installed as above, build and start the server from the checkout:
+With Rust 1.100 installed as above, build and start the server from the checkout:
 
 ```sh
 (cd engine && cargo build --release --locked)

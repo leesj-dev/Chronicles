@@ -4,7 +4,7 @@ The `chronicles` binary collects usage with tokscale-core, serves the embedded w
 
 ## Build and run
 
-Requires Rust 1.98. The local `rust-toolchain.toml` selects it through rustup.
+Requires Rust 1.100. The local `rust-toolchain.toml` selects it through rustup.
 
 ```sh
 cd engine

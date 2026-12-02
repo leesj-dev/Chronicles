@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Build with Rust 1.100.
+
 ## 0.2.0
 
 - Add a macOS app: `scripts/build-dmg.sh` builds the engine with Tauri into `Chronicles.app` and a `.dmg`. The dashboard runs in the system WebKit view and is served in-process without a port. The app lives in the menu bar, and **Show in Dock** adds a Dock icon. The SwiftUI port in `macos/` is removed.
