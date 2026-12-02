@@ -200,7 +200,7 @@ Chronicles builds on these projects:
 
 - [tokscale-core](https://github.com/junhoyeo/tokscale) by Junho Yeo (MIT) parses local history and prices each message.
 - [Tauri](https://github.com/tauri-apps/tauri) (MIT/Apache-2.0) runs the macOS app.
-- [Geist](https://github.com/vercel/geist-font) (SIL Open Font License 1.1) is the dashboard typeface; the license is in [`src/web/Geist-OFL.txt`](src/web/Geist-OFL.txt).
+- [Geist](https://github.com/vercel/geist-font) (SIL Open Font License 1.1) is the dashboard typeface.
 - [shadcn-html](https://github.com/codylindley/shadcn-html) (MIT; notice in `src/web/shadcn.css`) provides the controls, styled after [shadcn/ui](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/styles/style-nova.css)'s Nova style.
 - [Lucide](https://github.com/lucide-icons/lucide) (ISC; notice in `src/web/index.html`) provides the refresh icon.
 
