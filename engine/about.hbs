@@ -1,0 +1,14 @@
+Chronicles includes the following Rust crates. Their licenses follow. The source of every crate is available from crates.io (https://crates.io) at the version listed.
+
+{{#each overview}}
+- {{{name}}}: {{count}} crates
+{{/each}}
+
+{{#each licenses}}
+--------------------------------------------------------------------------------
+{{{name}}}
+Used by: {{#each used_by}}{{crate.name}} {{crate.version}}{{#unless @last}}, {{/unless}}{{/each}}
+
+{{{text}}}
+
+{{/each}}

@@ -34,7 +34,7 @@ The in-process collector and `report` recover missing VS Code Copilot Chat reque
 scripts/build-dmg.sh
 ```
 
-This builds `Chronicles.app` and writes `dist/Chronicles-<version>-universal.dmg`, one app for Apple silicon and Intel Macs, with the usual drag-to-Applications layout. It needs Node (the script runs the Tauri CLI with `npx`), adds the `x86_64-apple-darwin` and `aarch64-apple-darwin` Rust targets if missing, and builds in `target/desktop`, so `target/release/chronicles` stays the plain CLI.
+This builds `Chronicles.app` and writes `dist/Chronicles-<version>-universal.dmg`, one app for Apple silicon and Intel Macs, with the usual drag-to-Applications layout. It needs Node (the script runs the Tauri CLI with `npx`) and `cargo-about`, which writes the licenses of the bundled crates to `Contents/Resources/ThirdPartyNotices.txt` from `about.toml` and `about.hbs`. The script adds the `x86_64-apple-darwin` and `aarch64-apple-darwin` Rust targets if missing, and builds in `target/desktop`, so `target/release/chronicles` stays the plain CLI.
 
 The app is this crate built with the `desktop` feature, which adds [Tauri](https://tauri.app). It shows the same dashboard in the system WebKit view. The page loads from `chronicles://localhost/` and the engine answers in the same process, so no port is opened. Opening the app runs the binary without arguments; with arguments, `Chronicles.app/Contents/MacOS/chronicles` is the full CLI, so `sync` can copy it to another Mac as usual.
 

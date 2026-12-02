@@ -70,7 +70,7 @@ If you would rather not do that, build the app yourself as below. A build made o
 
 ### Build the macOS app yourself
 
-You need **Rust 1.98** through [rustup](https://rustup.rs) (`engine/rust-toolchain.toml` selects it) and Node.js, because the build script runs the Tauri CLI with `npx`. The first build downloads tokscale-core and takes a few minutes.
+You need **Rust 1.98** through [rustup](https://rustup.rs) (`engine/rust-toolchain.toml` selects it), Node.js, because the build script runs the Tauri CLI with `npx`, and [cargo-about](https://github.com/EmbarkStudios/cargo-about) (`cargo install --locked --features cli cargo-about`), which writes the bundled crates' licenses into the app. The first build downloads tokscale-core and takes a few minutes.
 
 ```sh
 git clone https://github.com/leesj-dev/Chronicles.git
@@ -204,4 +204,4 @@ Chronicles builds on these projects:
 - [shadcn-html](https://github.com/codylindley/shadcn-html) (MIT; notice in `src/web/shadcn.css`) provides the controls, styled after [shadcn/ui](https://github.com/shadcn-ui/ui/blob/main/apps/v4/registry/styles/style-nova.css)'s Nova style.
 - [Lucide](https://github.com/lucide-icons/lucide) (ISC; notice in `src/web/index.html`) provides the refresh icon.
 
-Other Rust dependencies are listed in [`engine/Cargo.lock`](engine/Cargo.lock), each under its own license.
+The macOS app ships the licenses of all its Rust dependencies in `Chronicles.app/Contents/Resources/ThirdPartyNotices.txt`.

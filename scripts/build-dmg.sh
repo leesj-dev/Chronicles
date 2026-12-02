@@ -23,6 +23,14 @@ cd "$ENGINE"
 npx --yes "$TAURI_CLI" build --target "$TARGET" --features desktop --bundles app --ci -- --locked
 
 APP="$CARGO_TARGET_DIR/$TARGET/release/bundle/macos/Chronicles.app"
+# Ship the licenses of the bundled Rust crates inside the app.
+ABOUT="$(command -v cargo-about || echo "${CARGO_HOME:-$HOME/.cargo}/bin/cargo-about")"
+if [ ! -x "$ABOUT" ]; then
+  echo "cargo-about is missing: cargo install --locked --features cli cargo-about" >&2
+  exit 1
+fi
+"$ABOUT" generate --features desktop -c about.toml about.hbs \
+  -o "$APP/Contents/Resources/ThirdPartyNotices.txt"
 # Cargo's strip step needs rust-objcopy, which some rustup installs lack; strip here instead.
 strip -x "$APP/Contents/MacOS/chronicles"
 codesign --force --deep --sign - "$APP"
