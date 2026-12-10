@@ -83,7 +83,7 @@ fn has_tokens(message: &Message) -> bool {
 
 // Match tokscale-core's local pricing policy. report::scan sets offline mode
 // before either scan uses the shared pricing service.
-async fn load_pricing() -> Option<std::sync::Arc<PricingService>> {
+pub(crate) async fn load_pricing() -> Option<std::sync::Arc<PricingService>> {
     if !tokscale_core::network::is_offline() && crate::collector::cached_prices_only() {
         return PricingService::load_cached_any_age().map(std::sync::Arc::new);
     }
@@ -622,6 +622,10 @@ fn recover_request(
 // Mirror tokscale's private provider inference so price lookup gets the
 // same upstream hint as a VS Code request emitted by its native parser.
 fn provider_hint(model: &str) -> &'static str {
+    provider_hint_or(model, "github-copilot")
+}
+
+pub(crate) fn provider_hint_or(model: &str, fallback: &'static str) -> &'static str {
     let model = model.to_lowercase();
     let model = model.trim_start_matches("ollama/");
     let contains = |families: &[&str]| families.iter().any(|family| model.contains(family));
@@ -695,5 +699,5 @@ fn provider_hint(model: &str) -> &'static str {
     providers
         .into_iter()
         .find_map(|(provider, matched)| matched.then_some(provider))
-        .unwrap_or("github-copilot")
+        .unwrap_or(fallback)
 }

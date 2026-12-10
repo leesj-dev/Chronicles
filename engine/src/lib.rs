@@ -1,3 +1,4 @@
+pub mod aside;
 pub mod collector;
 pub mod copilot;
 pub mod events;
