@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.2.2
+
+- Add a **sessions** metric to count distinct sessions across selected models, dates, and devices, with per-row session counts in CSV exports.
+- Recover migrated Aside sessions from `bayside.sqlite`.
+
 ## 0.2.1
 
 - Check for updates automatically and from the menu bar; install signed updates after confirmation.
