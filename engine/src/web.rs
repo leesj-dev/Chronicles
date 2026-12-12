@@ -57,7 +57,9 @@ pub fn demo_report() -> Value {
         "costRequests",
     ];
     let mut hourly = Vec::new();
-    for row in report["rows"].as_array().expect("demo rows") {
+    let mut next_session = 0;
+    for row in report["rows"].as_array_mut().expect("demo rows") {
+        let first_session = next_session;
         let requests = row["requests"].as_u64().expect("demo requests");
         let count = requests.min(4);
         let mut spent = 0.0;
@@ -85,8 +87,13 @@ pub fn demo_report() -> Value {
             }
             let date = row["date"].as_str().unwrap();
             bucket["hour"] = json!(format!("{date}T{hour:02}:00:00+00:00"));
+            let session_count = bucket["requests"].as_u64().unwrap().div_ceil(3);
+            bucket["sessionKeys"] =
+                json!((next_session..next_session + session_count).collect::<Vec<_>>());
+            next_session += session_count;
             hourly.push(bucket);
         }
+        row["sessionKeys"] = json!((first_session..next_session).collect::<Vec<_>>());
     }
     report["hourlyRows"] = json!(hourly);
     report

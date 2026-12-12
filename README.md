@@ -33,7 +33,7 @@ A single Rust binary, `chronicles`, collects the history and shows the dashboard
 
 ### Controls
 
-- **Metric**: requests, total/input/output tokens, cache read/write, or **estimated cost** in USD. Every view, total and export uses the same metric and colors.
+- **Metric**: requests, sessions, total/input/output tokens, cache read/write, or **estimated cost** in USD. Session totals count distinct sessions active within the selected filters. Model, day, and hour counts can overlap. CSV includes the distinct session count within each row. Run sync again to add session counts to older SSH imports.
 - **Harnesses and models**: toggle each one or select/deselect all. Newly seen models are selected automatically; models you turn off stay off.
 - **Device**: all devices, this device, or the Mac imported over SSH (see [Syncing another Mac](#syncing-another-mac)).
 - **Exclude automatic reviews**: hides Codex auto-review calls (on by default).

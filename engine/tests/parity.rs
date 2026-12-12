@@ -10,13 +10,23 @@ fn fixture(text: &str) -> Value {
     serde_json::from_str(text).unwrap()
 }
 
+fn without_sessions(mut report: Value) -> Value {
+    for field in ["rows", "hourlyRows"] {
+        for row in report[field].as_array_mut().unwrap() {
+            let row = row.as_object_mut().unwrap();
+            row.remove("sessionKeys");
+            row.remove("sessionMissing");
+        }
+    }
+    report
+}
+
 #[test]
 fn usage_matches_python_with_legacy_import_and_dst() {
     let mut scan = usage::convert(&fixture(RAW), New_York).unwrap();
     scan.errors = usage::warnings(WARNINGS);
     let import = fixture(include_str!("fixtures/macmini.json"));
     let report = usage::aggregate(scan, Some(Ok(import)), New_York, "normalized");
-    assert_eq!(report, fixture(include_str!("fixtures/usage.json")));
     let daily = report["rows"].as_array().unwrap();
     let hourly = report["hourlyRows"].as_array().unwrap();
     for metric in ["requests", "total", "costRequests"] {
@@ -27,6 +37,16 @@ fn usage_matches_python_with_legacy_import_and_dst() {
         };
         assert_eq!(sum(daily), sum(hourly), "{metric}");
     }
+    assert!(daily
+        .iter()
+        .filter(|row| row["device"] == "macmini")
+        .all(|row| {
+            row["sessionKeys"] == json!([]) && row["sessionMissing"] == row["requests"]
+        }));
+    assert_eq!(
+        without_sessions(report),
+        fixture(include_str!("fixtures/usage.json"))
+    );
 }
 
 #[test]
@@ -50,6 +70,29 @@ fn sync_import_matches_python_and_preserves_local_ids() {
     .unwrap();
     assert_eq!(data, fixture(include_str!("fixtures/sync-import.json")));
     let original = fixture(RAW);
+    let mut local_only = original.clone();
+    local_only["messages"].as_array_mut().unwrap().truncate(1);
+    let local = usage::convert(&local_only, New_York).unwrap();
+    let mixed = usage::aggregate(local, Some(Ok(data.clone())), New_York, "normalized");
+    let rows = mixed["rows"].as_array().unwrap();
+    let shared_claude = rows.iter().find(|row| row["device"] == "shared").unwrap();
+    let remote_claude = rows
+        .iter()
+        .find(|row| row["device"] == "macmini" && row["provider"] == "claude")
+        .unwrap();
+    let remote_antigravity = rows
+        .iter()
+        .find(|row| row["provider"] == "antigravity")
+        .unwrap();
+    assert_eq!(shared_claude["sessionKeys"], remote_claude["sessionKeys"]);
+    assert_ne!(
+        shared_claude["sessionKeys"],
+        remote_antigravity["sessionKeys"]
+    );
+    assert_eq!(
+        remote_antigravity["sessionKeys"].as_array().unwrap().len(),
+        1
+    );
     let scan = usage::convert(&original, New_York).unwrap();
     let report = usage::aggregate(scan, Some(Ok(data)), New_York, "normalized");
     assert_eq!(report["events"], 6);
@@ -63,9 +106,22 @@ fn sync_import_matches_python_and_preserves_local_ids() {
 }
 
 #[test]
+fn placeholder_session_ids_count_as_missing() {
+    let mut original = fixture(RAW);
+    original["messages"].as_array_mut().unwrap().truncate(1);
+    original["messages"][0]["session"] = json!("unknown");
+    let data =
+        usage::build_import(original.to_string().as_bytes(), b"", New_York, "normalized").unwrap();
+    assert!(data["events"][0].get("sessionKey").is_none());
+    let scan = usage::convert(&original, New_York).unwrap();
+    let report = usage::aggregate(scan, Some(Ok(data)), New_York, "normalized");
+    assert_eq!(report["rows"][0]["sessionKeys"], json!([]));
+    assert_eq!(report["rows"][0]["sessionMissing"], 1);
+}
+
+#[test]
 fn demo_matches_python_and_hourly_values_sum_to_daily() {
     let report = web::demo_report();
-    assert_eq!(report, fixture(include_str!("fixtures/demo.json")));
     fn sums(rows: &Value) -> BTreeMap<[String; 4], [i64; 8]> {
         let mut group = BTreeMap::new();
         for row in rows.as_array().unwrap() {
@@ -92,8 +148,14 @@ fn demo_matches_python_and_hourly_values_sum_to_daily() {
     }
     assert_eq!(sums(&report["rows"]), sums(&report["hourlyRows"]));
     assert!(report["rows"].as_array().unwrap().iter().all(|row| {
-        row["requests"] == row["costRequests"] && row["cost"].as_f64().unwrap() > 0.0
+        row["requests"] == row["costRequests"]
+            && row["cost"].as_f64().unwrap() > 0.0
+            && !row["sessionKeys"].as_array().unwrap().is_empty()
     }));
+    assert_eq!(
+        without_sessions(report),
+        fixture(include_str!("fixtures/demo.json"))
+    );
 }
 
 #[test]

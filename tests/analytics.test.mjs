@@ -10,6 +10,7 @@ import {
   aggregate,
   percentage,
   modelColor,
+  modelColorMap,
   modelId,
   modelName,
   periods,
@@ -19,7 +20,36 @@ import {
   rankingAxis,
   formatMetric,
   formatAverage,
+  timelineBuckets,
 } from "../src/web/analytics.mjs";
+test("sessions deduplicate across models, dates and devices within the chosen scope", () => {
+  const day = "2026-01-01", next = "2026-01-02";
+  const rows = [
+    {date: day, hour: day + "T08:00:00+00:00", model: "a", device: "shared", sessionKeys: [0, 1]},
+    {date: day, hour: day + "T14:00:00+00:00", model: "a", device: "macmini", sessionKeys: [0]},
+    {date: day, hour: day + "T14:00:00+00:00", model: "b", device: "this-mac", sessionKeys: [0, 2]},
+    {date: next, model: "a", device: "macmini", sessionKeys: [0, 3]},
+    {date: next, model: "b", device: "macmini"},
+  ].map(row => ({provider: "codex", requests: 2, ...row}));
+  const summary = summarize(rows, "sessions", day, next);
+  assert.equal(summary.total, 4);
+  assert.equal(summary.average, 2.5);
+  assert.deepEqual(summary.models.map(({model, value}) => [model, value]), [["a", 3], ["b", 2]]);
+  assert.equal(timelineBuckets(rows, "sessions", day, next, "UTC").get(day).get("a"), 2);
+  assert.equal(timelineBuckets(rows, "sessions", day, day, "UTC", true).get(rows[1].hour).get("a"), 1);
+  const remote = filterRows(rows, {start: day, end: next, harnesses: new Set(["codex"]), models: new Set(["a", "b"]), device: "macmini"});
+  assert.equal(summarize(remote, "sessions", day, next).total, 3);
+});
+test("session rankings retain a session until its last active day expires", () => {
+  const rows = [
+    {date: "2026-01-01", model: "a", sessionKeys: [0, 1]},
+    {date: "2026-01-03", model: "a", sessionKeys: [0, 2]},
+    {date: "2026-01-04", model: "a", sessionKeys: [2]},
+  ];
+  const values = frames => frames.map(({ranking}) => ranking[0]?.value || 0);
+  assert.deepEqual(values(rankingFrames(rows, "2026-01-07", "2026-01-11", "sessions")), [3, 2, 2, 1, 0]);
+  assert.deepEqual(values(rankingFrames(rows, "2026-01-01", "2026-01-05", "sessions", "cumulative")), [2, 2, 3, 3, 3]);
+});
 test("new models are selected across reloads while deselected models stay off", () => {
   const first = reconcileModels(["old", "disabled"], [], []);
   first.selected.delete("disabled");
@@ -184,8 +214,9 @@ test("Haiku naming variants merge and earlier generations have distinct lightnes
   }
   assert.equal(modelName("claude-haiku-5-5"), "Haiku 5.5");
   assert.equal(modelName("claude-3-5-haiku"), "Haiku 3.5");
-  const levels = [3, 3.5, 4.5, 5, 5.5].map(version =>
-    Number(modelColor(`claude-haiku-${version}`).match(/ ([\d.]+)%\)$/)[1]));
+  const colors = modelColorMap([3, 3.5, 4.5, 5, 5.5].map((v) => `claude-haiku-${v}`));
+  const levels = [3, 3.5, 4.5, 5, 5.5].map((version) =>
+    Number(colors.get(`claude-haiku-${version}`).match(/^oklch\(([\d.]+)/)[1]));
   assert.ok(levels.every((value, index) => index === 0 || value < levels[index - 1]));
 });
 test("GPT variants and Gemini tiers use capitalized display names", () => {
@@ -203,13 +234,37 @@ test("Gemini 3.x/4 variants collapse and tier colors match lineage", () => {
   assert.equal(modelId("gemini-3.8-flash-cyber"), "gemini-3.8-flash-cyber");
   assert.equal(modelId("gemini-3.5-flash-lite"), "gemini-3.5-flash-lite");
   assert.equal(modelId("Gemini 4 Hydrogen tiered high"), "gemini-4-hydrogen");
-  assert.equal(modelColor("gemini-4-hydrogen"), "hsl(184 70% 42%)");
-  assert.equal(modelColor("gemini-4-argon"), "hsl(246 70% 61%)");
-  assert.equal(modelColor("gemini-4-neon"), "hsl(246 70% 48%)");
-  assert.equal(modelColor("gemini-4-carbon"), "hsl(14 70% 52%)");
-  assert.equal(modelColor("gemini-3.1-pro"), "hsl(246 70% 74%)");
-  assert.equal(modelColor("gemini-2.5-pro"), "hsl(246 70% 84%)");
+  const geminiColors = modelColorMap([
+    "gemini-4-hydrogen",
+    "gemini-4-argon",
+    "gemini-4-neon",
+    "gemini-4-carbon",
+    "gemini-3.1-pro",
+    "gemini-2.5-pro",
+    "gemini-2.5-flash",
+    "gemini-3-flash",
+  ]);
+  assert.notEqual(geminiColors.get("gemini-4-argon"), geminiColors.get("gemini-4-neon"));
+  assert.notEqual(geminiColors.get("gemini-3.1-pro"), geminiColors.get("gemini-2.5-pro"));
+  assert.equal(geminiColors.get("gemini-4-carbon"), "oklch(0.62 0.17 37)");
   assert.equal(modelColor("gemini-2.5-flash"), modelColor("gemini-3-flash"));
+
+  const gptColors = modelColorMap([
+    "gpt-6.3-sol",
+    "gpt-6.2-sol",
+    "gpt-6.1-sol",
+    "gpt-6-sol",
+    "gpt-5.6",
+    "gpt-5.5",
+    "gpt-5.4",
+  ]);
+  assert.equal(gptColors.get("gpt-6.3-sol"), "oklch(0.49 0.18 261)");
+  assert.equal(gptColors.get("gpt-6.2-sol"), "oklch(0.57 0.162 261)");
+  assert.equal(gptColors.get("gpt-6.1-sol"), "oklch(0.65 0.144 261)");
+  assert.equal(gptColors.get("gpt-6-sol"), "oklch(0.73 0.126 261)");
+  assert.equal(gptColors.get("gpt-5.6"), "oklch(0.81 0.108 261)");
+  assert.equal(gptColors.get("gpt-5.5"), "oklch(0.825 0.063 261)");
+  assert.equal(gptColors.get("gpt-5.4"), "oklch(0.84 0.063 261)");
 });
 test("harness deselection and device filters change the actual aggregate", () => {
   const rows = normalize(fixture),

@@ -4,6 +4,7 @@
   "events": [
     {
       "id": "68f08e0484325cbd021c700aab5e93cf8fb9660ea02530979cb5380e10cfef42",
+      "sessionKey": "5130e59177154f82a2ea95d3d227367ddae8404c80d828132bea3a6bf7fe102a",
       "provider": "claude",
       "date": "2026-05-28",
       "timestamp": "2026-05-28T20:26:40+00:00",
@@ -19,6 +20,7 @@
     },
     {
       "id": "73c1c938f782f98c5badf68fbc9f92ac72dbbee3b4fb9adbe4f5e6b020ddaa56",
+      "sessionKey": "03ea849787f5ff41885072a5081aa47991f1ccc13558bccd3dcf148433e1dd66",
       "provider": "aside",
       "date": "2026-05-28",
       "timestamp": "2026-05-28T20:28:20+00:00",
@@ -33,6 +35,7 @@
     },
     {
       "id": "49dea66d655e8e51d8c2a364bc06f400ebbdda72cf4ec03370c754565744c0e2",
+      "sessionKey": "03ea849787f5ff41885072a5081aa47991f1ccc13558bccd3dcf148433e1dd66",
       "provider": "aside",
       "date": "2026-05-28",
       "timestamp": "2026-05-28T20:28:20+00:00",
@@ -47,6 +50,7 @@
     },
     {
       "id": "d714fd2843916fda1f3b828ded6c416254b25137c6f8fecaff1de1a10693e224",
+      "sessionKey": "4b9793667e0f8805be6408f72d39d67100dbaa5801994e0f06f8d0e2c2e53cfd",
       "provider": "antigravity",
       "date": "2026-11-01",
       "timestamp": "2026-11-01T05:30:00+00:00",
@@ -62,6 +66,7 @@
     },
     {
       "id": "92c3b2b28c65231e12ee41074b9b9fda46bc3b2922997eb3e60ecf23a736f9ad",
+      "sessionKey": "4b9793667e0f8805be6408f72d39d67100dbaa5801994e0f06f8d0e2c2e53cfd",
       "provider": "antigravity",
       "date": "2026-11-01",
       "timestamp": "2026-11-01T06:30:00+00:00",
@@ -76,6 +81,7 @@
     },
     {
       "id": "bd11fda609861548440d3108ad3fd071ead8a20b285206e4ff24393b8fc2307f",
+      "sessionKey": "5130e59177154f82a2ea95d3d227367ddae8404c80d828132bea3a6bf7fe102a",
       "provider": "claude",
       "date": "2026-11-01",
       "timestamp": "2026-11-01T06:45:01.123000+00:00",

@@ -1,7 +1,7 @@
 pub use crate::events::*;
 use chrono_tz::Tz;
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 const CORE_FIELDS: [&str; 4] = ["input", "output", "cacheRead", "cacheWrite"];
@@ -53,10 +53,23 @@ pub fn build_import(
         .ok()
         .and_then(|report| convert(&report, zone).ok())
         .ok_or("remote engine output could not be read")?;
+    let mut keys = HashMap::new();
+    let events: Vec<_> = output
+        .events
+        .ordered
+        .iter()
+        .map(|event| {
+            let mut record = json!(event);
+            if let Some(key) = session_key(event, &mut keys) {
+                record["sessionKey"] = json!(key);
+            }
+            record
+        })
+        .collect();
     Ok(json!({
         "schema": "usage-atlas.events.v1",
         "updatedAt": updated_at,
-        "events": output.events.ordered,
+        "events": events,
         "errors": warnings(stderr),
         "files": 0,
         "skipped": output.skipped,
@@ -64,7 +77,29 @@ pub fn build_import(
     }))
 }
 
-fn merge_import(scan: &mut Scan, import: &Value, zone: Tz) -> Option<()> {
+fn session_key<'a>(
+    event: &'a Event,
+    keys: &mut HashMap<(&'a str, &'a str), String>,
+) -> Option<String> {
+    let session = event.session.trim();
+    // Some source parsers use a literal placeholder when the session ID is absent.
+    if session.is_empty() || session == "unknown" {
+        return None;
+    }
+    let key = (event.provider.as_str(), session);
+    Some(
+        keys.entry(key)
+            .or_insert_with(|| event_id(&("session", key)))
+            .clone(),
+    )
+}
+
+fn merge_import<'a>(
+    scan: &mut Scan,
+    import: &'a Value,
+    zone: Tz,
+    session_keys: &mut HashMap<usize, &'a str>,
+) -> Option<()> {
     if let Some(errors) = import.get("errors") {
         match errors {
             Value::Array(errors) => scan.errors.extend(
@@ -81,6 +116,15 @@ fn merge_import(scan: &mut Scan, import: &Value, zone: Tz) -> Option<()> {
             .then(|| timestamp(&record["timestamp"], false))
             .flatten();
         let metrics = Metrics::from_record(record, false)?;
+        let index = scan
+            .events
+            .indices
+            .get(id)
+            .copied()
+            .unwrap_or(scan.events.ordered.len());
+        if let Some(key) = record["sessionKey"].as_str().filter(|key| !key.is_empty()) {
+            session_keys.insert(index, key);
+        }
         if let Some(&i) = scan.events.indices.get(id) {
             let existing = &mut scan.events.ordered[i];
             existing.timestamp = existing.timestamp.or(instant);
@@ -113,14 +157,18 @@ struct Row {
     requests: u64,
     cost_requests: Option<u64>,
     cost: f64,
+    sessions: BTreeSet<usize>,
+    session_missing: u64,
 }
 
 impl Row {
-    fn add(&mut self, metrics: &Metrics) {
+    fn add(&mut self, metrics: &Metrics, session: Option<usize>) {
         for (metric, count) in &metrics.tokens {
             *self.tokens.entry(metric).or_default() += count;
         }
         self.requests += 1;
+        self.sessions.extend(session);
+        self.session_missing += u64::from(session.is_none());
         if let Some(priced) = metrics.priced {
             *self.cost_requests.get_or_insert(0) += priced;
         }
@@ -144,6 +192,10 @@ impl Row {
         row["model"] = json!(model);
         row["device"] = json!(device);
         row["requests"] = json!(self.requests);
+        row["sessionKeys"] = json!(self.sessions);
+        if self.session_missing > 0 {
+            row["sessionMissing"] = json!(self.session_missing);
+        }
         if let Some(cost_requests) = self.cost_requests {
             row["costRequests"] = json!(cost_requests);
             row["cost"] = json!(round_cost(self.cost));
@@ -168,10 +220,11 @@ pub fn aggregate(
 ) -> Value {
     let local_events = scan.events.ordered.len();
     let mut imported_at = Value::Null;
-    if let Some(import) = import {
-        let imported = import.ok().and_then(|import| {
+    let mut remote_sessions = HashMap::new();
+    if let Some(import) = import.as_ref() {
+        let imported = import.as_ref().ok().and_then(|import| {
             imported_at = import["updatedAt"].clone();
-            merge_import(&mut scan, &import, zone)
+            merge_import(&mut scan, import, zone, &mut remote_sessions)
         });
         if imported.is_none() {
             scan.errors.push("SSH import could not be read".into());
@@ -180,6 +233,9 @@ pub fn aggregate(
     let mut rows = BTreeMap::<RowKey<'_>, Row>::new();
     let mut hourly = BTreeMap::<(RowKey<'_>, Option<String>), Row>::new();
     let mut remote_events = 0;
+    let mut local_sessions = HashMap::new();
+    // The dashboard and HTML snapshots only need keys scoped to this report.
+    let mut session_numbers = HashMap::new();
     for (index, event) in scan.events.ordered.iter_mut().enumerate() {
         let device = match (index < local_events, event.remote) {
             (true, true) => "shared",
@@ -199,8 +255,17 @@ pub fn aggregate(
             event.model.as_str(),
             device,
         );
-        rows.entry(key).or_default().add(&event.metrics);
-        hourly.entry((key, hour)).or_default().add(&event.metrics);
+        let session = session_key(event, &mut local_sessions)
+            .or_else(|| remote_sessions.get(&index).map(|key| (*key).to_owned()));
+        let session = session.map(|key| {
+            let next = session_numbers.len();
+            *session_numbers.entry(key).or_insert(next)
+        });
+        rows.entry(key).or_default().add(&event.metrics, session);
+        hourly
+            .entry((key, hour))
+            .or_default()
+            .add(&event.metrics, session);
     }
     let rows: Vec<_> = rows.into_iter().map(|(key, row)| row.json(key)).collect();
     let hourly: Vec<_> = hourly

@@ -16,12 +16,15 @@ import {
   percentage,
   compact,
   exact,
+  modelId,
   modelName,
   modelColor,
+  modelColorMap,
   normalize,
   reconcileModels,
   filterRows,
   aggregate,
+  metricTotals,
   periods,
   summarize,
 } from "./analytics.mjs";
@@ -90,9 +93,13 @@ function persist() {
     );
   } catch {}
 }
+let colorMap = modelColorMap(knownModels);
+function colorFor(name) {
+  return colorMap.get(modelId(name)) ?? modelColor(name);
+}
 function swatch(name) {
   const s = el("i", "swatch");
-  s.style.background = modelColor(name);
+  s.style.background = colorFor(name);
   return s;
 }
 // Build the documented shadcn-html structure and connect its value to chart state.
@@ -367,27 +374,43 @@ function render({racePosition: position = 0} = {}) {
     excludeReview: $("exclude-review").checked,
   });
   const summary = summarize(activeRows, metric, selectedStart, selectedEnd),
-    noCost = metric === "cost" && summary.costMissing > 0 && summary.costMissing === summary.requests;
-  $("total").textContent = noCost ? "Unavailable" : metricText(summary.total, metric);
-  $("total").title = metric === "cost" ? `${summary.total.toFixed(6)} USD from per-message pricing` : exact(summary.total);
+    noCost = metric === "cost" && summary.costMissing > 0 && summary.costMissing === summary.requests,
+    noSessions = metric === "sessions" && summary.requests > 0 && !summary.total;
+  $("total").textContent = noCost || noSessions ? "Unavailable" : metricText(summary.total, metric);
+  $("total").title = noSessions ? "" : metric === "cost" ? `${summary.total.toFixed(6)} USD from per-message pricing` : exact(summary.total);
   const hourly = view === "daily" && interval === "hourly";
   $("average-caption").textContent = hourly ? "Hourly average" : "Daily average";
   const unknownTime = activeRows.some(r => !r.hour);
-  const average = hourly ? summary.total / hourlyBuckets(hourDate, data.timezone || "UTC").length : summary.average;
-  $("average").textContent = noCost || (hourly && unknownTime) ? "—" : averageText(average, metric);
+  let average = summary.average;
+  if (hourly) {
+    const hourlyTotal = metric === "sessions"
+      ? [...metricTotals(activeRows, metric, row => row.hour).values()].reduce((sum, count) => sum + count, 0)
+      : summary.total;
+    average = hourlyTotal / hourlyBuckets(hourDate, data.timezone || "UTC").length;
+  }
+  $("average").textContent = noCost || noSessions || (hourly && unknownTime) ? "—" : averageText(average, metric);
   $("metric-caption").textContent = METRICS[metric];
-  $("model-count").textContent = summary.models.length;
+  $("model-count").textContent = metric === "sessions"
+    ? summary.models.filter(model => model.value > 0).length : summary.models.length;
   const notes = [];
   if (metric === "cost") {
     const covered = summary.requests - summary.costMissing;
     notes.push(`Estimated API-equivalent cost · ${exact(covered)} / ${exact(summary.requests)} records priced (${percentage(covered, summary.requests)}). Per-message pricing from tokscale-core at current rates, or the cost the source reports; not a bill (subscriptions, tax and discounts excluded).`);
     if (summary.costMissing) notes.push(`${exact(summary.costMissing)} records are unpriced: no verified rate, or imported before costs were recorded (run sync again).`);
   }
+  if (metric === "sessions") {
+    notes.push("Totals count each active session once in the selected period. Model counts can overlap. Daily and hourly averages count sessions in each day or hour they were active.");
+    const missing = activeRows.reduce((sum, row) => sum + (row.sessionMissing ?? (row.sessionKeys ? 0 : row.requests)), 0);
+    if (missing) notes.push(`${exact(missing)} records lack a session ID and are excluded.`);
+    if (activeRows.some(row => row.device === "macmini" && (row.sessionMissing || !row.sessionKeys)))
+      notes.push("If the SSH import predates session counts, sync it again.");
+  }
   if (hourly && unknownTime) notes.push("Some records have no time. They are included in the separate Unknown time bar; the hourly average is unavailable.");
   $("notice").textContent = notes.join(" ");
   $("notice").hidden = !notes.length;
   $("chart-empty").hidden = summary.total > 0;
-  $("chart-empty").textContent = noCost ? "No verified prices for this selection." : metric === "cost" && summary.requests ? "The priced records have no token cost."
+  $("chart-empty").textContent = noSessions ? "No session IDs are available for this selection."
+    : noCost ? "No verified prices for this selection." : metric === "cost" && summary.requests ? "The priced records have no token cost."
     : "No usage matches these filters. Select a harness or model, or widen the date range.";
   drawMini();
   renderModels();
@@ -405,17 +428,17 @@ function render({racePosition: position = 0} = {}) {
 function drawMini() {
   const chart = $("mini-chart");
   // Reserve two pixels per bar plus its gap, combining days on narrow screens.
-  const count = Math.max(1, Math.min(days.length, Math.floor((chart.clientWidth + 1) / 3))),
-    mini = Array(count).fill(0);
-  for (const r of filterRows(rows, {
+  const count = Math.max(1, Math.min(days.length, Math.floor((chart.clientWidth + 1) / 3)));
+  const visibleRows = filterRows(rows, {
     start: days[0],
     end: days.at(-1),
     harnesses,
     models,
     device,
     excludeReview: $("exclude-review").checked,
-  }))
-    mini[Math.floor((daysBetween(days[0], r.date) - 1) * count / days.length)] += r[metric] || 0;
+  });
+  const totals = metricTotals(visibleRows, metric, r => Math.floor((daysBetween(days[0], r.date) - 1) * count / days.length));
+  const mini = Array.from({length: count}, (_, index) => totals.get(index) || 0);
   const max = Math.max(metric === "cost" ? Number.EPSILON : 1, ...mini);
   chart.replaceChildren(
     ...mini.map((v) => {
@@ -501,10 +524,13 @@ function drawDaily() {
   const chart = $("chart");
   chart.replaceChildren();
   $("tooltip").hidden = true;
-  chart.setAttribute("aria-label", interval === "hourly" ? "Hourly usage stacked by model" : "Daily usage stacked by model");
+  const intervalLabel = interval === "hourly" ? "Hourly" : "Daily";
+  chart.setAttribute("aria-label", `${intervalLabel} ${metric === "sessions" ? "session counts" : "usage"} stacked by model`);
   chartCoverage = new Map();
+  const bucketKey = row => interval === "hourly" ? row.hour || "unknown" : row.date;
+  const sessionTotals = metric === "sessions" ? metricTotals(activeRows, metric, bucketKey) : null;
   for (const row of activeRows) {
-    const key = interval === "hourly" ? row.hour || "unknown" : row.date;
+    const key = bucketKey(row);
     const previous = chartCoverage.get(key) || {requests: 0, missing: 0};
     previous.requests += row.requests;
     previous.missing += row.costMissing;
@@ -540,6 +566,8 @@ function drawDaily() {
     ticks = Math.max(1, Math.ceil(daily.size / (w < 600 ? 4 : 9)));
   let i = 0;
   for (const [date, counts] of daily) {
+    const total = sessionTotals ? sessionTotals.get(date) || 0
+      : [...counts.values()].reduce((sum, value) => sum + value, 0);
     let y = top + height;
     for (const model of order) {
       const value = counts.get(model) || 0,
@@ -552,7 +580,7 @@ function drawDaily() {
             y,
             width: Math.max(0.3, step * 0.8),
             height: h,
-            fill: modelColor(model),
+            fill: colorFor(model),
           }),
         );
       }
@@ -568,7 +596,7 @@ function drawDaily() {
       "aria-label":
         bucketLabel(date, true) +
         ": " +
-        (bucketCostUnknown(date) ? "Unavailable" : metricText([...counts.values()].reduce((s, v) => s + v, 0), metric)) +
+        (bucketCostUnknown(date) ? "Unavailable" : metricText(total, metric)) +
         " " +
         METRICS[metric],
     });
@@ -576,8 +604,8 @@ function drawDaily() {
       hit.onclick = () => enterHours(date);
       hit.onkeydown = event => { if (["Enter", " "].includes(event.key)) { event.preventDefault(); enterHours(date); } };
     }
-    hit.onpointermove = (e) => showTooltip(date, counts, e);
-    hit.onfocus = (e) => showTooltip(date, counts, e);
+    hit.onpointermove = (e) => showTooltip(date, counts, total, e);
+    hit.onfocus = (e) => showTooltip(date, counts, total, e);
     chart.append(hit);
     if (
       (i % ticks === 0 && daily.size - 1 - i >= ticks / 2) ||
@@ -598,9 +626,8 @@ function drawDaily() {
     i++;
   }
 }
-function showTooltip(date, counts, event) {
+function showTooltip(date, counts, total, event) {
   const tip = $("tooltip"),
-    total = [...counts.values()].reduce((sum, value) => sum + value, 0),
     header = el("div", "tip-header");
   header.append(el("strong", "", bucketLabel(date, true)), el("strong", "", bucketCostUnknown(date) ? "Unavailable" : metricText(total, metric)));
   tip.replaceChildren(header);
@@ -681,7 +708,8 @@ function drawBubbles() {
       bar = el("div", "avg-bar");
     bar.style.height = (p.average / maxAverage) * 90 + "px";
     track.append(bar);
-    const unknown = metric === "cost" && p.requests > 0 && p.costMissing === p.requests;
+    const unpriced = metric === "cost" && p.requests > 0 && p.costMissing === p.requests;
+    const noSessions = metric === "sessions" && p.requests > 0 && !p.total;
     const perDay =
       metric === "requests"
         ? "Requests·calls/day"
@@ -690,22 +718,18 @@ function drawBubbles() {
           : METRICS[metric] + "/day";
     head.append(
       track,
-      el("div", "chapter-average", unknown ? "—" : averageText(p.average, metric)),
+      el("div", "chapter-average", unpriced || noSessions ? "—" : averageText(p.average, metric)),
       el("div", "chapter-meta", perDay),
       el(
         "div",
         "chapter-meta chapter-total",
-        unknown ? metric === "cost" ? "Unpriced" : "Not recorded" : metricText(p.total, metric) + " total",
+        unpriced ? "Unpriced" : noSessions ? "Unavailable" : metricText(p.total, metric) + " total",
       ),
     );
-    const harnessCounts = new Map();
-    for (const r of activeRows.filter(
+    const chapterRows = activeRows.filter(
       (r) => r.date >= p.start && r.date <= p.end,
-    ))
-      harnessCounts.set(
-        r.provider,
-        (harnessCounts.get(r.provider) || 0) + (r[metric] || 0),
-      );
+    );
+    const harnessCounts = metricTotals(chapterRows, metric, r => r.provider);
     const badges = el("div", "chapter-harnesses");
     for (const [k, v] of [...harnessCounts].sort((a, b) => b[1] - a[1]))
       if (v)
@@ -726,7 +750,7 @@ function drawBubbles() {
         space = el("div", "bubble-space"),
         diameter = 64 * Math.sqrt(m.value / maxCount);
       circle.style.width = circle.style.height = diameter + "px";
-      circle.style.background = modelColor(m.model);
+      circle.style.background = colorFor(m.model);
       circle.setAttribute(
         "aria-label",
         modelName(m.model) + ": " + exact(m.value),
@@ -807,7 +831,7 @@ function paintRace(position) {
   const nextMaximum = Math.max(metric === "cost" ? 0.01 : 1, ...next.ranking.map(row => row.value));
   const axis = rankingAxis(maximum + (nextMaximum - maximum) * fraction, metric === "cost");
   const scaleMaximum = axis.maximum;
-  $("race-unit").textContent = metric === "requests" ? "Requests" : metric === "cost" ? "USD" : "Tokens";
+  $("race-unit").textContent = {requests: "Requests", sessions: "Sessions", cost: "USD"}[metric] || "Tokens";
   if (raceAxisMaximum !== scaleMaximum) {
     raceAxisMaximum = scaleMaximum;
     $("race-axis").querySelector(".race-scale").replaceChildren(...axis.ticks.map((value, index) => {
@@ -882,7 +906,7 @@ function drawRace(position = 0) {
     row.setAttribute("role", "listitem");
     row.style.opacity = "0";
     const track = el("div", "race-track"), bar = el("div", "race-bar");
-    bar.style.background = modelColor(name);
+    bar.style.background = colorFor(name);
     track.append(bar);
     row.append(el("span", "race-rank"), el("span", "race-name", modelName(name)), track, el("span", "race-value"));
     raceRows.set(name, row);
@@ -988,6 +1012,7 @@ async function load(endpoint = "/api/usage", reset = false) {
     const dates = rows.map((r) => r.date).sort();
     allModels = [...new Set(rows.map((r) => r.model))].sort();
     ({selected: models, known: knownModels} = reconcileModels(allModels, models, knownModels));
+    colorMap = modelColorMap(knownModels);
     // Harnesses first seen in this payload start selected, like new models.
     ({selected: harnesses, known: knownHarnesses} = reconcileModels(historyHarnesses(rows, data.harnessNames).map(([key]) => key), harnesses, knownHarnesses));
     const followLatest = !end || end === days.at(-1);
@@ -1223,11 +1248,12 @@ $("export").onclick = () => {
     "estimatedCostUSD",
     "costMissing",
     "currency",
+    "sessionsInRow",
   ];
   const csv = [
     fields.join(","),
     ...activeRows.map((row) => {
-      const r = {...row, estimatedCostUSD: row.cost, currency: "USD"};
+      const r = {...row, estimatedCostUSD: row.cost, currency: "USD", sessionsInRow: row.sessionKeys?.length || null};
       return fields
         .map(
           (f) =>

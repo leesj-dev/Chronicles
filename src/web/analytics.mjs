@@ -28,6 +28,7 @@ export const HARNESSES = {
 };
 export const METRICS = {
   requests: "Requests / calls",
+  sessions: "Sessions",
   total: "Total tokens",
   input: "Input tokens",
   output: "Output tokens",
@@ -64,14 +65,14 @@ export const compact = (n) => compactFormatter.format(n);
 export const exact = (n) => exactFormatter.format(n);
 const countFormatter = new Intl.NumberFormat("en", {maximumFractionDigits: 2});
 export function formatMetric(value, metric) {
-  if (metric === "requests") return countFormatter.format(value);
+  if (metric === "requests" || metric === "sessions") return countFormatter.format(value);
   const abs = Math.abs(value);
   if (abs >= 999_950_000) return (value / 1e9).toFixed(2) + "B";
   if (abs >= 999_950) return (value / 1e6).toFixed(1) + "M";
   if (abs >= 1e3) return (value / 1e3).toFixed(1) + "K";
   return countFormatter.format(value);
 }
-export const formatAverage = (value, metric) => metric === "requests" ? exact(value) : formatMetric(value, metric);
+export const formatAverage = (value, metric) => ["requests", "sessions"].includes(metric) ? exact(value) : formatMetric(value, metric);
 const AXIS_STEPS = [
   [1, 0], [1.5, 7], [2, 2], [2.5, 3], [3, 5], [4, 4], [5, 1], [6, 6], [8, 8], [10, 0], [15, 7],
 ];
@@ -156,80 +157,94 @@ export function modelName(name) {
         .replaceAll("-", " ");
   return name;
 }
-export function modelColor(name) {
-  const n = modelId(name),
-    v = Number(
-      (
-        n.match(
-          /(?:gpt|claude-opus|claude-sonnet|claude-haiku|opus|sonnet|haiku|gemini)[- ](\d+(?:[.-]\d+)?)/,
-        )?.[1] || "0"
-      ).replace("-", "."),
-    );
-  let hue = 220,
-    lightness = 55;
-  if (n.includes("opus")) {
-    hue = 276;
-    lightness = v >= 5.5 ? 48 : v >= 5 ? 60 : v >= 4.8 ? 72 : 84;
-  } else if (n.includes("sonnet")) {
-    hue = 34;
-    lightness = v >= 5.5 ? 48 : v >= 5 ? 60 : v >= 4.5 ? 72 : 84;
-  } else if (n.includes("haiku")) {
-    hue = 78;
-    lightness = v >= 5.5 ? 48 : v >= 5 ? 60 : v >= 4.5 ? 72 : v >= 3.5 ? 80 : 88;
-  } else if (n.includes("gpt")) {
-    hue = n.includes("terra")
-      ? 54
-      : n.includes("luna")
-        ? 148
-        : n.includes("astra")
-          ? 352
-          : 218;
-    lightness =
-      v >= 6.1
-        ? 43
-        : v >= 6
-          ? 51
-          : v >= 5.6
-            ? 59
-            : v >= 5.5
-              ? 67
-              : v >= 5.4
-                ? 75
-                : 83;
-  } else if (n.includes("gemini")) {
-    if (n.includes("carbon")) {
-      hue = 14;
-      lightness = 52;
-    } else if (n.includes("neon") || n.includes("argon") || n.includes("pro")) {
-      hue = 246;
-      lightness = n.includes("neon")
-        ? 48
-        : n.includes("argon")
-          ? 61
-          : v >= 3.1
-            ? 74
-            : 84;
-    } else {
-      hue = 184;
-      lightness = n.includes("hydrogen")
-        ? 42
-        : v >= 3.8
-          ? 49
-          : v >= 3.7
-            ? 56
-            : v >= 3.6
-              ? 63
-              : v >= 3.5
-                ? 70
-                : v >= 3.1
-                  ? 77
-                  : 84;
-    }
-  } else if (n.includes("fable")) hue = 322;
-  else {
-    hue = [...n].reduce((s, c) => s * 31 + c.charCodeAt(0), 0) % 360;
+const COLOR_VERSION =
+  /(?:gpt|claude-(?:opus|sonnet|haiku|fable)|opus|sonnet|haiku|fable|gemini)[- ](\d+(?:[.-]\d+)?)/;
+const TOP_LIGHTNESS_COUNT = 5;
+const FAMILY_PALETTES = {
+  opus: { baseL: 0.52, baseC: 0.22, stepL: 0.08, hue: 306 },
+  sonnet: { baseL: 0.68, baseC: 0.14, stepL: 0.06, hue: 68 },
+  haiku: { baseL: 0.76, baseC: 0.18, stepL: 0.045, hue: 126 },
+  gpt: { baseL: 0.49, baseC: 0.18, stepL: 0.08, hue: 261 },
+  "gpt-terra": { baseL: 0.73, baseC: 0.15, stepL: 0.05, hue: 103 },
+  "gpt-luna": { baseL: 0.76, baseC: 0.18, stepL: 0.045, hue: 154 },
+  "gpt-astra": { baseL: 0.51, baseC: 0.19, stepL: 0.08, hue: 21 },
+  gemini: { baseL: 0.68, baseC: 0.12, stepL: 0.06, hue: 203 },
+  "gemini-pro": { baseL: 0.43, baseC: 0.24, stepL: 0.1, hue: 274 },
+  "gemini-carbon": { baseL: 0.62, baseC: 0.17, stepL: 0.07, hue: 37 },
+  fable: { baseL: 0.63, baseC: 0.21, stepL: 0.07, hue: 347 },
+};
+const round3 = (v) => Math.round(v * 1000) / 1000;
+
+export function familyOklch(family, rank) {
+  const p = FAMILY_PALETTES[family];
+  if (!p) return { l: 0.7, c: 0.14 };
+  if (rank < TOP_LIGHTNESS_COUNT) {
+    return {
+      l: Math.min(0.94, round3(p.baseL + rank * p.stepL)),
+      c: round3(p.baseC * (1 - rank * 0.1)),
+    };
   }
-  return `hsl(${Math.abs(hue)} 70% ${lightness}%)`;
+  const tailBase = Math.min(0.94, p.baseL + (TOP_LIGHTNESS_COUNT - 1) * p.stepL);
+  return {
+    l: Math.min(0.95, round3(tailBase + (rank - TOP_LIGHTNESS_COUNT + 1) * 0.015)),
+    c: round3(p.baseC * 0.35),
+  };
+}
+
+export function modelColorMeta(name) {
+  const n = modelId(name);
+  const versionMatch = n.match(COLOR_VERSION);
+  let version = Number((versionMatch?.[1] || "0").replace("-", ".")) || 0;
+  let family;
+  if (n.includes("opus")) family = "opus";
+  else if (n.includes("sonnet")) family = "sonnet";
+  else if (n.includes("haiku")) family = "haiku";
+  else if (n.includes("gpt")) {
+    if (n.includes("terra")) family = "gpt-terra";
+    else if (n.includes("luna")) family = "gpt-luna";
+    else if (n.includes("astra")) family = "gpt-astra";
+    else family = "gpt";
+  } else if (n.includes("gemini")) {
+    if (n.includes("carbon")) family = "gemini-carbon";
+    else if (n.includes("neon") || n.includes("argon") || n.includes("pro")) {
+      family = "gemini-pro";
+      if (n.includes("neon")) version += 0.02;
+      else if (n.includes("argon")) version += 0.01;
+    } else family = "gemini";
+  } else if (n.includes("fable")) family = "fable";
+  if (family) return { family, hue: FAMILY_PALETTES[family].hue, version, tiered: true };
+  const hue = [...n].reduce((s, c) => s * 31 + c.charCodeAt(0), 0) % 360;
+  return { family: `other:${n}`, hue: Math.abs(hue), version, tiered: false };
+}
+
+export function modelColor(name, familyRank = 0) {
+  const meta = modelColorMeta(name);
+  const { l, c } = meta.tiered ? familyOklch(meta.family, familyRank) : { l: 0.7, c: 0.14 };
+  return `oklch(${l} ${c} ${meta.hue})`;
+}
+
+export function modelColorMap(names) {
+  const byId = new Map();
+  const byFamily = new Map();
+  for (const name of names) {
+    const id = modelId(name);
+    if (byId.has(id)) continue;
+    const meta = modelColorMeta(id);
+    byId.set(id, meta);
+    const list = byFamily.get(meta.family) || [];
+    list.push({ id, version: meta.version });
+    byFamily.set(meta.family, list);
+  }
+  const map = new Map();
+  for (const list of byFamily.values()) {
+    list.sort((a, b) => b.version - a.version || a.id.localeCompare(b.id));
+    list.forEach((item, i) => {
+      const meta = byId.get(item.id);
+      const { l, c } = meta.tiered ? familyOklch(meta.family, i) : { l: 0.7, c: 0.14 };
+      map.set(item.id, `oklch(${l} ${c} ${meta.hue})`);
+    });
+  }
+  return map;
 }
 export function normalize(data) {
   const rows = (data.hourlyRows || data.rows).map((r) => ({
@@ -273,17 +288,16 @@ export function hourlyBuckets(date, timeZone) {
   return bucketCache.get(cacheKey);
 }
 export function timelineBuckets(rows, metric, start, end, timeZone, hourly = false) {
-  const map = new Map();
-  if (hourly) for (const key of hourlyBuckets(start, timeZone)) map.set(key, new Map());
-  else for (let d = start; d <= end; d = addDays(d, 1)) map.set(d, new Map());
+  const buckets = new Map();
+  if (hourly) for (const key of hourlyBuckets(start, timeZone)) buckets.set(key, []);
+  else for (let d = start; d <= end; d = addDays(d, 1)) buckets.set(d, []);
   for (const row of rows) {
     if (row.date < start || row.date > end) continue;
     const key = hourly ? row.hour || "unknown" : row.date;
-    if (!map.has(key)) map.set(key, new Map());
-    const counts = map.get(key);
-    counts.set(row.model, (counts.get(row.model) || 0) + (row[metric] || 0));
+    if (!buckets.has(key)) buckets.set(key, []);
+    buckets.get(key).push(row);
   }
-  return map;
+  return new Map([...buckets].map(([key, bucket]) => [key, metricTotals(bucket, metric, row => row.model)]));
 }
 // Availability reflects loaded history, independent of chart filters and quotas.
 export const harnessName = (id, names) => HARNESSES[id] || names?.[id] || id;
@@ -309,20 +323,36 @@ export function filterRows(
       (!excludeReview || r.model !== "codex-auto-review"),
   );
 }
+export function metricTotals(rows, metric, group) {
+  const totals = new Map();
+  if (metric === "sessions") {
+    for (const row of rows) {
+      const key = group(row);
+      if (!totals.has(key)) totals.set(key, new Set());
+      for (const session of row.sessionKeys || []) totals.get(key).add(session);
+    }
+    return new Map([...totals].map(([key, sessions]) => [key, sessions.size]));
+  }
+  for (const row of rows) {
+    const key = group(row);
+    totals.set(key, (totals.get(key) || 0) + (row[metric] || 0));
+  }
+  return totals;
+}
 export function aggregate(rows, metric) {
   const map = new Map();
+  const values = metricTotals(rows, metric, row => row.model);
   for (const r of rows) {
     const key = r.model;
     if (!map.has(key))
       map.set(key, {
         model: key,
-        value: 0,
+        value: values.get(key),
         requests: 0,
         costMissing: 0,
         harnesses: new Set(),
       });
     const a = map.get(key);
-    a.value += r[metric] || 0;
     a.requests += r.requests;
     a.costMissing += r.costMissing || 0;
     a.harnesses.add(r.provider);
@@ -331,9 +361,44 @@ export function aggregate(rows, metric) {
     (a, b) => b.value - a.value || a.model.localeCompare(b.model),
   );
 }
+
+function sessionRankingFrames(rows, start, end, historyStart, windowDays) {
+  const byDay = new Map();
+  for (const row of rows) {
+    if (row.date < historyStart || row.date > end || !row.sessionKeys?.length) continue;
+    if (!byDay.has(row.date)) byDay.set(row.date, []);
+    byDay.get(row.date).push(row);
+  }
+  const sessionsByModel = new Map();
+  // Keep a session in its model's count until the last matching row leaves the window.
+  const update = (date, delta) => {
+    for (const row of byDay.get(date) || []) {
+      if (!sessionsByModel.has(row.model)) sessionsByModel.set(row.model, new Map());
+      const sessions = sessionsByModel.get(row.model);
+      for (const session of row.sessionKeys) {
+        const references = (sessions.get(session) || 0) + delta;
+        if (references) sessions.set(session, references);
+        else sessions.delete(session);
+      }
+    }
+  };
+  for (let date = historyStart; date < start; date = addDays(date, 1)) update(date, 1);
+  const frames = [];
+  for (let date = start; date <= end; date = addDays(date, 1)) {
+    update(date, 1);
+    if (windowDays) update(addDays(date, -windowDays), -1);
+    const ranking = [...sessionsByModel].filter(([, sessions]) => sessions.size > 0)
+      .map(([model, sessions]) => ({model, value: sessions.size}))
+      .sort((a, b) => b.value - a.value || a.model.localeCompare(b.model));
+    frames.push({date, ranking});
+  }
+  return frames;
+}
 export function rankingFrames(rows, start, end, metric, mode = "week") {
   const windowDays = mode === "month" ? 30 : 7;
   const historyStart = mode === "cumulative" ? start : addDays(start, 1 - windowDays);
+  if (metric === "sessions")
+    return sessionRankingFrames(rows, start, end, historyStart, mode === "cumulative" ? 0 : windowDays);
   const byDay = new Map();
   for (const row of rows) {
     if (row.date < historyStart || row.date > end) continue;
@@ -403,12 +468,16 @@ export function periods(rows, start, end, mode = "eras") {
   }));
 }
 export function summarize(rows, metric, start, end) {
-  const models = aggregate(rows, metric),
-    total = models.reduce((s, r) => s + r.value, 0);
+  const models = aggregate(rows, metric);
+  const total = metric === "sessions" ? metricTotals(rows, metric, () => null).get(null) || 0
+    : models.reduce((s, r) => s + r.value, 0);
+  const dailyTotal = metric === "sessions"
+    ? [...metricTotals(rows, metric, row => row.date).values()].reduce((sum, count) => sum + count, 0)
+    : total;
   return {
     models,
     total,
-    average: total / daysBetween(start, end),
+    average: dailyTotal / daysBetween(start, end),
     costMissing: rows.reduce((s, r) => s + (r.costMissing || 0), 0),
     requests: rows.reduce((s, r) => s + r.requests, 0),
   };
