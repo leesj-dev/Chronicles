@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Update tokscale-core to 4.26.1, which reads migrated Aside sessions itself.
+
 ## 0.2.2
 
 - Add a **sessions** metric to count distinct sessions across selected models, dates, and devices, with per-row session counts in CSV exports.

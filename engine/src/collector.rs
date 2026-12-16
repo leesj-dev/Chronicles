@@ -1,4 +1,4 @@
-use crate::{aside, copilot, paths, prices::Prices, report, usage};
+use crate::{copilot, paths, prices::Prices, report, usage};
 use chrono_tz::Tz;
 use serde_json::Value;
 use std::{
@@ -65,11 +65,7 @@ impl Collector {
             let _permit = permit;
             #[cfg(unix)]
             let capture = StderrCapture::start().ok();
-            let result = runtime.block_on(async {
-                let mut report = copilot::scan(&options, None, None).await?;
-                aside::recover_into(&mut report, &options, None, None).await?;
-                Ok::<_, String>(report)
-            });
+            let result = runtime.block_on(copilot::scan(&options, None, None));
             #[cfg(unix)]
             let stderr = capture
                 .and_then(|capture| capture.finish().ok())

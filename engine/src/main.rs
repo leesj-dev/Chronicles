@@ -1,4 +1,4 @@
-use chronicles::{aside, collector::Collector, copilot, paths, report, sync, usage, web};
+use chronicles::{collector::Collector, copilot, paths, report, sync, usage, web};
 use clap::{ArgMatches, CommandFactory, FromArgMatches, Parser, Subcommand};
 use std::{
     error::Error,
@@ -151,8 +151,7 @@ fn run(cli: Cli, report_args: Option<&ArgMatches>) -> Result<(), Box<dyn Error>>
                 let args = report_args.expect("report subcommand arguments");
                 let home = args.get_one::<String>("home").cloned();
                 let exclude = args.get_one::<String>("exclude").map(String::as_str);
-                let mut report = copilot::scan(&options, home.clone(), exclude).await?;
-                aside::recover_into(&mut report, &options, home.as_deref(), exclude).await?;
+                let report = copilot::scan(&options, home, exclude).await?;
                 print_json(report)?;
             }
         }

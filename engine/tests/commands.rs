@@ -65,7 +65,7 @@ fn raw_report_and_list_clients_work_with_an_isolated_home() {
     assert!(output.status.success(), "{:?}", output);
     let report: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(report["messages"], json!([]));
-    assert!(report["tokscaleCore"].as_str().unwrap().contains("b265e83"));
+    assert!(report["tokscaleCore"].as_str().unwrap().contains("fa4556a"));
     let output = cli().arg("--list-clients").output().unwrap();
     assert!(output.status.success(), "{:?}", output);
     let clients: Value = serde_json::from_slice(&output.stdout).unwrap();

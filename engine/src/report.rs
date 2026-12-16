@@ -175,7 +175,7 @@ pub async fn scan(options: &Options) -> Result<Report, String> {
         .collect();
     Ok(Report {
         engine: env!("CARGO_PKG_VERSION"),
-        tokscale_core: "4.23.1 (b265e83)",
+        tokscale_core: "4.26.1 (fa4556a)",
         clients: all,
         messages,
     })
