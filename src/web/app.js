@@ -7,6 +7,8 @@ import {
   calendarDate,
   rankingFrames,
   rankingAxis,
+  focusBaseValue,
+  focusAxisTarget,
   formatMetric,
   formatAverage,
   formatMoney,
@@ -543,12 +545,28 @@ function drawDaily() {
     height = 320,
     width = w - left - 16,
     step = width / daily.size,
-    axis = rankingAxis(Math.max(
-      metric === "cost" ? 0.01 : 1,
+    dayMax = Math.max(
+      0,
       ...[...daily.values()].map((m) =>
         [...m.values()].reduce((s, v) => s + v, 0),
       ),
-    ), metric === "cost"),
+    ),
+    minAxis = metric === "cost" ? 0.01 : 1;
+  let axisTarget = dayMax;
+  if (interval === "hourly") {
+    const rangeRows = filterRows(rows, {
+      start,
+      end,
+      harnesses,
+      models,
+      device,
+      excludeReview: $("exclude-review").checked,
+    });
+    const baseVal = focusBaseValue(rangeRows, metric);
+    const baseTop = baseVal != null ? rankingAxis(Math.max(minAxis, baseVal), metric === "cost").maximum : null;
+    axisTarget = focusAxisTarget(dayMax, baseTop);
+  }
+  const axis = rankingAxis(Math.max(minAxis, axisTarget), metric === "cost"),
     max = axis.maximum;
   chart.setAttribute("viewBox", `0 0 ${w} ${top + height + 40}`);
   for (const value of axis.ticks) {

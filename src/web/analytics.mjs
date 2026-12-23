@@ -104,6 +104,29 @@ export function rankingAxis(value, fractional = false) {
   const {step, intervals, maximum} = best;
   return {maximum, ticks: Array.from({length: intervals + 1}, (_, index) => index * step)};
 }
+export function percentile(values, p) {
+  const positive = values.filter((v) => v > 0).sort((a, b) => a - b);
+  if (!positive.length) return null;
+  if (positive.length === 1) return positive[0];
+  const clamped = Math.max(0, Math.min(1, p));
+  const idx = clamped * (positive.length - 1);
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  return positive[lo] + (idx - lo) * (positive[hi] - positive[lo]);
+}
+export function focusBaseValue(rows, metric) {
+  const timed = rows.filter((row) => row.hour);
+  if (!timed.length) return null;
+  const totals = metricTotals(timed, metric, (row) => row.hour);
+  return percentile([...totals.values()], 0.95);
+}
+export function focusAxisTarget(dayMax, baseTop, lowRatio = 0.2) {
+  if (!baseTop || baseTop <= 0) return dayMax;
+  if (dayMax > baseTop) return dayMax;
+  const floor = baseTop * lowRatio;
+  if (dayMax > 0 && dayMax <= floor) return floor;
+  return baseTop;
+}
 export function modelId(name) {
   return name
     .replace(/^copilot\//, "")

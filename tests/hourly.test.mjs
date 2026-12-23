@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {normalize, summarize, timelineBuckets, hourlyBuckets, hourKey} from "../src/web/analytics.mjs";
+import {normalize, summarize, timelineBuckets, hourlyBuckets, hourKey, percentile, focusBaseValue, focusAxisTarget} from "../src/web/analytics.mjs";
 
 const usage = {date: "2026-10-19", model: "claude-haiku-5-5", provider: "claude", device: "this-mac", requests: 1, input: 1e6, output: 1e6, cacheRead: 1e6, cacheWrite: 1e6, total: 4e6};
 const priced = {...usage, cost: 1, costRequests: 1};
@@ -54,4 +54,21 @@ test("rows keep the collector cost and coverage; rows without costRequests are u
   assert.equal(summary.total, 12.5);
   assert.equal(summary.costMissing, 3);
   assert.equal(summary.requests, 6);
+});
+test("focus-day Y-axis uses p95 hourly baseline with a 20% floor", () => {
+  const rows = [
+    {date: "2026-10-16", hour: "2026-10-16T00:00:00+00:00", total: 10},
+    {date: "2026-10-16", hour: "2026-10-16T01:00:00+00:00", total: 20},
+    {date: "2026-10-18", hour: "2026-10-18T00:00:00+00:00", total: 30},
+    {date: "2026-10-18", hour: "2026-10-18T01:00:00+00:00", total: 60},
+    {date: "2026-10-18", hour: null, total: 999},
+  ];
+  assert.ok(Math.abs(percentile([10, 20, 30, 60], 0.95) - 55.5) < 1e-6);
+  assert.ok(Math.abs(focusBaseValue(rows, "total") - 55.5) < 1e-6);
+  assert.equal(focusBaseValue([{date: "2026-10-18", hour: null, total: 999}], "total"), null);
+  assert.equal(focusAxisTarget(60, 100), 100);
+  assert.equal(focusAxisTarget(300, 100), 300);
+  assert.equal(focusAxisTarget(4, 100), 20);
+  assert.equal(focusAxisTarget(0, 100), 100);
+  assert.equal(focusAxisTarget(42, null), 42);
 });
