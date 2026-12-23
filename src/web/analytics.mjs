@@ -116,7 +116,9 @@ export function modelId(name) {
       "$1.$2",
     )
     .replace(/^gemini[- ](3\.[5-8])[- ]flash(?=$|[- ](?!lite\b|cyber\b)).*/, "gemini-$1-flash")
-    .replace(/^gemini[- ]4[- ](hydrogen|argon|neon|carbon)(?=$|[- ](?!lite\b|cyber\b)).*/, "gemini-4-$1");
+    .replace(/^gemini[- ]4[- ](hydrogen|argon|neon|carbon)(?=$|[- ](?!lite\b|cyber\b)).*/, "gemini-4-$1")
+    // Antigravity records Gemini Helium, its official name, as gemini-4-helium.
+    .replace(/^gemini[- ](?:4[- ])?helium(?=$|[- ](?!lite\b|cyber\b)).*/, "gemini-helium");
 }
 // Names that DeepSeek repoints over time, which DeepSeek Harness logs without a version.
 // When an alias moves, append a row: earlier usage keeps the version it ran on.
@@ -142,7 +144,7 @@ export function modelName(name) {
       .replace(/\b(astra|sol|terra|luna)\b/g, word => word[0].toUpperCase() + word.slice(1));
   if (/^gemini[- ]/.test(n))
     return n.replace(/^gemini[- ]/, "Gemini ").replaceAll("-", " ")
-      .replace(/\b(flash|pro|hydrogen|argon|neon|carbon)\b/g, word => word[0].toUpperCase() + word.slice(1));
+      .replace(/\b(flash|pro|hydrogen|helium|argon|neon|carbon)\b/g, word => word[0].toUpperCase() + word.slice(1));
   if (/^grok[- ]/.test(n)) return n.replace(/^grok/, "Grok").replaceAll("-", " ");
   if (/^kimi[- ]/.test(n)) return n.replace(/^kimi-k/, "Kimi K").replaceAll("-", " ").replace(/\bcode\b/, "Code");
   if (/^glm-/.test(n)) return n.toUpperCase().replace(/-FLASHX?/, word => word === "-FLASHX" ? " FlashX" : " Flash");
@@ -210,7 +212,11 @@ export function modelColorMeta(name) {
       family = "gemini-pro";
       if (n.includes("neon")) version += 0.02;
       else if (n.includes("argon")) version += 0.01;
-    } else family = "gemini";
+    } else {
+      family = "gemini";
+      // A Gemini 4 model without the number in its name, newer than Hydrogen.
+      if (n.includes("helium")) version = 4.01;
+    }
   } else if (n.includes("fable")) family = "fable";
   if (family) return { family, hue: FAMILY_PALETTES[family].hue, version, tiered: true };
   const hue = [...n].reduce((s, c) => s * 31 + c.charCodeAt(0), 0) % 360;

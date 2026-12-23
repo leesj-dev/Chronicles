@@ -227,6 +227,8 @@ test("GPT variants and Gemini tiers use capitalized display names", () => {
   assert.equal(modelName("Gemini Pro"), "Gemini Pro");
   for (const tier of ["Hydrogen", "Argon", "Neon", "Carbon"])
     assert.equal(modelName(`gemini-4-${tier.toLowerCase()}`), `Gemini 4 ${tier}`);
+  for (const name of ["gemini-helium", "gemini-4-helium", "Gemini Helium (High)"])
+    assert.equal(modelName(name), "Gemini Helium");
 });
 test("Gemini 3.x/4 variants collapse and tier colors match lineage", () => {
   assert.equal(modelId("gemini-3.8-flash-n"), "gemini-3.8-flash");
@@ -234,8 +236,10 @@ test("Gemini 3.x/4 variants collapse and tier colors match lineage", () => {
   assert.equal(modelId("gemini-3.8-flash-cyber"), "gemini-3.8-flash-cyber");
   assert.equal(modelId("gemini-3.5-flash-lite"), "gemini-3.5-flash-lite");
   assert.equal(modelId("Gemini 4 Hydrogen tiered high"), "gemini-4-hydrogen");
+  assert.equal(modelId("Gemini 4 Helium tiered high"), "gemini-helium");
   const geminiColors = modelColorMap([
     "gemini-4-hydrogen",
+    "gemini-4-helium",
     "gemini-4-argon",
     "gemini-4-neon",
     "gemini-4-carbon",
@@ -244,6 +248,9 @@ test("Gemini 3.x/4 variants collapse and tier colors match lineage", () => {
     "gemini-2.5-flash",
     "gemini-3-flash",
   ]);
+  assert.notEqual(geminiColors.get("gemini-4-hydrogen"), geminiColors.get("gemini-helium"));
+  assert.equal(geminiColors.get("gemini-helium"), "oklch(0.68 0.12 203)");
+  assert.equal(geminiColors.get("gemini-4-hydrogen"), "oklch(0.74 0.108 203)");
   assert.notEqual(geminiColors.get("gemini-4-argon"), geminiColors.get("gemini-4-neon"));
   assert.notEqual(geminiColors.get("gemini-3.1-pro"), geminiColors.get("gemini-2.5-pro"));
   assert.equal(geminiColors.get("gemini-4-carbon"), "oklch(0.62 0.17 37)");
