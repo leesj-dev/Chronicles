@@ -51,7 +51,7 @@ The app is signed ad hoc, so it opens on the Mac that built it. Before giving it
 
 ## tokscale-core dependency
 
-Parsing and pricing come from `tokscale-core`, the MIT-licensed library of the [tokscale](https://github.com/junhoyeo/tokscale) project by Junho Yeo. `Cargo.toml` pins it at commit `fa4556a`. To update it, change the revision and the version string in `src/report.rs`, then rebuild and run the parity tests.
+Parsing and pricing come from `tokscale-core`, the MIT-licensed library of the [tokscale](https://github.com/junhoyeo/tokscale) project by Junho Yeo. `Cargo.toml` pins it at commit `6bd07fb`. To update it, change the revision and the version string in `src/report.rs`, then rebuild and run the parity tests.
 
 `src/events.rs`, `src/report.rs` and `src/rules.rs` are byte-identical in CrossBar, which pins the same tokscale-core revision. Change them in both repositories together; CrossBar's `script/compare_chronicles.py` checks them.
 

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Update tokscale-core to 4.26.1, which reads migrated Aside sessions itself.
+- Update tokscale-core to 4.28.0. It reads migrated Aside sessions itself, prices long requests to GPT-6.1 Terra and GPT-6.3 Astra at the higher rate as a whole, and counts Antigravity requests that only its transcripts have.
 
 ## 0.2.2
 
