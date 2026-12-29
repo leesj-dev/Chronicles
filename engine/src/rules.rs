@@ -118,6 +118,23 @@ fn claude_fast_factor(model: &str) -> Option<f64> {
     }
 }
 
+/// A scan can include clients implicitly. Check the actual rows before walking Claude's
+/// project directory, even when the fast-mode cache is warm.
+pub(crate) fn apply_with_logs(
+    messages: &mut [UnifiedMessage],
+    load: impl FnOnce() -> HashSet<String>,
+) {
+    let fast = if messages
+        .iter()
+        .any(|m| &*m.client == "claude" && m.dedup_key.is_some())
+    {
+        load()
+    } else {
+        HashSet::new()
+    };
+    apply(messages, &fast);
+}
+
 /// Applies the rules to messages tokscale has already priced. `fast` holds the dedup keys of Claude Code's
 /// fast-mode requests, from [`claude_fast_requests`].
 pub fn apply(messages: &mut [UnifiedMessage], fast: &HashSet<String>) {
@@ -460,6 +477,22 @@ mod tests {
         unpriced.estimate_status = EstimateStatus::Unpriced;
         apply(std::slice::from_mut(&mut unpriced), &HashSet::new());
         assert_eq!(unpriced.estimate_status, EstimateStatus::CurrentEstimate);
+    }
+
+    #[test]
+    fn only_keyed_claude_messages_need_the_log_scan() {
+        let mut codex = message("codex", "gpt-5.5", "openai", 0);
+        codex.dedup_key = Some("other".into());
+        codex.service_tier = Some("priority".to_string().into());
+        let mut rows = [codex, message("claude", "claude-opus-4-7", "anthropic", 0)];
+        apply_with_logs(&mut rows, || panic!("no Claude key to match"));
+        assert_eq!(rows[0].cost, 1.25);
+        let mut keyed = message("claude", "claude-opus-4-7", "anthropic", 0);
+        keyed.dedup_key = Some("msg:req".into());
+        apply_with_logs(std::slice::from_mut(&mut keyed), || {
+            HashSet::from(["msg:req".to_string()])
+        });
+        assert_eq!(keyed.cost, 6.0);
     }
 
     #[test]

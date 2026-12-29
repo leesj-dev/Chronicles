@@ -142,24 +142,24 @@ pub async fn scan(options: &Options) -> Result<Report, String> {
             parsed.extend(scan.await.map_err(|error| error.to_string())??);
         }
         let home = options.home.as_deref().map(Path::new);
-        rules::apply(&mut parsed, &rules::claude_fast_requests(home));
+        rules::apply_with_logs(&mut parsed, || rules::claude_fast_requests(home));
         // The synthetic client can discover a Cursor cache implicitly.
         parsed.retain(|m| m.client != "cursor");
     }
     let messages = parsed
-        .iter()
+        .into_iter()
         .map(|m| {
             let (cost, cost_source) = if m.model_attribution_conflicted {
                 (None, "unpriced")
             } else {
-                cost_of(m)
+                cost_of(&m)
             };
             Message {
                 client: m.client.to_string(),
                 model: m.model_id.to_string(),
                 provider: m.provider_id.to_string(),
                 session: m.session_id.to_string(),
-                dedup: m.dedup_key.clone(),
+                dedup: m.dedup_key,
                 timestamp: m.timestamp,
                 input: m.tokens.input,
                 output: m.tokens.output.saturating_add(m.tokens.reasoning),
