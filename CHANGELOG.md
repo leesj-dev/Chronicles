@@ -2,7 +2,14 @@
 
 ## Unreleased
 
-- Update tokscale-core to 4.28.0. It reads migrated Aside sessions itself, prices long requests to GPT-6.1 Terra and GPT-6.3 Astra at the higher rate as a whole, and counts Antigravity requests that only its transcripts have.
+## 0.2.3
+
+- Price past usage at the rate in effect on its date for the models whose price has changed: GPT-5.6, Claude 4.x and Sonnet 5.5, Gemini Flash and Gemini 4, and DeepSeek, with its peak hours.
+- Price Flex requests, US-only inference, web searches, Claude fast mode's launch terms and the Priority and Flex tiers of Bedrock, MiniMax and Google where a log records them, and Claude Opus 5.6 fast mode.
+- Update tokscale-core to 4.30.0. It reads migrated Aside sessions itself, prices long requests to GPT-6.1 Terra and GPT-6.3 Astra at the higher rate as a whole, and counts Antigravity requests that only its transcripts have.
+- Drop the Copilot requests that VS Code cuts from its journal, which could count one request's tokens twice.
+- Scale the hourly chart to the usual hourly usage, so that a quiet day no longer looks as busy as a heavy one.
+- Show `gemini-4-helium` as Gemini Helium.
 
 ## 0.2.2
 
