@@ -397,7 +397,7 @@ function render({racePosition: position = 0} = {}) {
   const notes = [];
   if (metric === "cost") {
     const covered = summary.requests - summary.costMissing;
-    notes.push(`Estimated API-equivalent cost · ${exact(covered)} / ${exact(summary.requests)} records priced (${percentage(covered, summary.requests)}). Per-message pricing from tokscale-core at current rates, or the cost the source reports; not a bill (subscriptions, tax and discounts excluded).`);
+    notes.push(`Estimated API-equivalent cost · ${exact(covered)} / ${exact(summary.requests)} records priced (${percentage(covered, summary.requests)}). Per-message pricing at the rates in effect on the date of use where a dated rate is known and at tokscale-core’s current rates otherwise, or the cost the source reports; not a bill (subscriptions, tax and discounts excluded).`);
     if (summary.costMissing) notes.push(`${exact(summary.costMissing)} records are unpriced: no verified rate, or imported before costs were recorded (run sync again).`);
   }
   if (metric === "sessions") {

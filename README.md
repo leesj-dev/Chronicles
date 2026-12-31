@@ -122,7 +122,7 @@ Duplicates across copies, forks and synced devices are merged by the engine's de
 
 - **Requests** count each message the engine reads, so a harness that logs every turn and one that logs every model call are not directly comparable.
 - **Tokens** keep cached input apart from uncached input; output includes reasoning tokens.
-- **Estimated cost** is an API-equivalent figure in USD at today's rates, or the amount the source recorded. It is not a bill, and records without a price are counted in a coverage note.
+- **Estimated cost** is an API-equivalent figure in USD at the rates in effect on the date of use where known and at current rates otherwise, or the amount the source recorded. It is not a bill, and records without a price are counted in a coverage note.
 - **Chapters** start when a model reaches 3 records and 0.5% of requests, at least 7 days after the previous one. Daily averages include idle days.
 - **Dates** follow the system timezone. To override it, set an IANA name and restart:
 
