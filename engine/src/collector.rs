@@ -82,8 +82,6 @@ impl Collector {
     }
 }
 
-/// tokscale-core's switch for never downloading prices.
-
 async fn scan_before_deadline(worker: JoinHandle<usage::Scan>, deadline: Duration) -> usage::Scan {
     match tokio::time::timeout(deadline, worker).await {
         Ok(Ok(scan)) => scan,
