@@ -151,7 +151,8 @@ fn run(cli: Cli, report_args: Option<&ArgMatches>) -> Result<(), Box<dyn Error>>
                 let args = report_args.expect("report subcommand arguments");
                 let home = args.get_one::<String>("home").cloned();
                 let exclude = args.get_one::<String>("exclude").map(String::as_str);
-                let report = copilot::scan(&options, home, exclude).await?;
+                let report =
+                    copilot::scan(&options, home, exclude, env!("CARGO_PKG_VERSION")).await?;
                 print_json(report)?;
             }
         }

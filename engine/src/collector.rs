@@ -1,3 +1,4 @@
+use crate::copilot::cached_prices_only;
 use crate::{copilot, paths, prices::Prices, report, usage};
 use chrono_tz::Tz;
 use serde_json::Value;
@@ -21,12 +22,7 @@ pub struct Collector {
 }
 
 impl Collector {
-    pub fn new(
-        root: &Path,
-        offline: bool,
-        zone: Tz,
-        config: io::Result<()>,
-    ) -> Self {
+    pub fn new(root: &Path, offline: bool, zone: Tz, config: io::Result<()>) -> Self {
         Self {
             options: report::Options::collect(offline),
             import_path: paths::import_path(root),
@@ -65,7 +61,12 @@ impl Collector {
             let _permit = permit;
             #[cfg(unix)]
             let capture = StderrCapture::start().ok();
-            let result = runtime.block_on(copilot::scan(&options, None, None));
+            let result = runtime.block_on(copilot::scan(
+                &options,
+                None,
+                None,
+                env!("CARGO_PKG_VERSION"),
+            ));
             #[cfg(unix)]
             let stderr = capture
                 .and_then(|capture| capture.finish().ok())
@@ -82,10 +83,6 @@ impl Collector {
 }
 
 /// tokscale-core's switch for never downloading prices.
-pub(crate) fn cached_prices_only() -> bool {
-    std::env::var("TOKSCALE_PRICING_CACHE_ONLY")
-        .is_ok_and(|value| matches!(value.as_str(), "1" | "true" | "TRUE" | "yes" | "YES"))
-}
 
 async fn scan_before_deadline(worker: JoinHandle<usage::Scan>, deadline: Duration) -> usage::Scan {
     match tokio::time::timeout(deadline, worker).await {

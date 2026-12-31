@@ -8,8 +8,8 @@ publish = false
 description = "Local dashboard and history collector for AI usage"
 
 [dependencies]
-# Pinned upstream commit; see README.md for upgrade instructions.
-tokscale-core = { git = "https://github.com/junhoyeo/tokscale", rev = "6bd07fb" }
+# Shared collection and pricing; pins tokscale-core.
+usage-core = { path = "../../usage-core" }
 base64 = "0.22"
 chrono = "0.4"
 chrono-tz = "0.10"

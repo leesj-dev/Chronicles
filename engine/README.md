@@ -51,9 +51,7 @@ The app is signed ad hoc, so it opens on the Mac that built it. Before giving it
 
 ## tokscale-core dependency
 
-Parsing and pricing come from `tokscale-core`, the MIT-licensed library of the [tokscale](https://github.com/junhoyeo/tokscale) project by Junho Yeo. `Cargo.toml` pins it at commit `6bd07fb`. To update it, change the revision and the version string in `src/report.rs`, then rebuild and run the parity tests.
-
-`src/events.rs`, `src/report.rs` and `src/rules.rs` are byte-identical in CrossBar, which pins the same tokscale-core revision. Change them in both repositories together; CrossBar's `script/compare_chronicles.py` checks them.
+Parsing and pricing come from `tokscale-core`, the MIT-licensed library of the [tokscale](https://github.com/junhoyeo/tokscale) project by Junho Yeo. It is pinned by `usage-core`, a crate shared with CrossBar and Agents Rewind that also holds the report, event, pricing-rule and Copilot code. `Cargo.toml` reads it from a `usage-core` folder next to this repository. To update tokscale-core, follow `usage-core/README.md`, then rebuild and run the parity tests.
 
 ### Publishing updates
 

@@ -6,7 +6,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 use tokio::task::JoinHandle;
-use tokscale_core::pricing::PricingService;
+use usage_core::tokscale_core::pricing::PricingService;
 
 /// How long tokscale-core treats a downloaded price list as fresh.
 const MAX_AGE: Duration = Duration::from_secs(3600);
@@ -37,7 +37,7 @@ impl Prices {
 
 /// When the oldest saved list was downloaded; `None` if one is missing.
 fn saved_at() -> Option<SystemTime> {
-    let directory = tokscale_core::paths::get_cache_dir();
+    let directory = usage_core::tokscale_core::paths::get_cache_dir();
     SAVED
         .iter()
         .map(|file| directory.join(file).metadata()?.modified())

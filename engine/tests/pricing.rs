@@ -1,6 +1,6 @@
 use chronicles::{copilot, report};
 use std::{fs, sync::Arc};
-use tokscale_core::pricing::PricingService;
+use usage_core::tokscale_core::pricing::PricingService;
 
 /// A running server swaps its price list between scans, so records the source
 /// cache already holds must be priced again. This is the only test in this file
@@ -46,7 +46,7 @@ fn a_new_price_list_reprices_cached_records() {
         options.clients = Some("claude,copilot".into());
         options.pricing = Some(prices);
         let report = runtime
-            .block_on(copilot::scan(&options, None, None))
+            .block_on(copilot::scan(&options, None, None, "test"))
             .unwrap();
         let report = serde_json::to_value(report).unwrap();
         let mut costs: Vec<_> = report["messages"]
