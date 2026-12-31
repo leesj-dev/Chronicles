@@ -372,7 +372,7 @@ fn unchanged_copilot_sessions_are_read_from_the_cache() {
     write(11);
     let first = modified();
     assert_eq!(tokens(), 11);
-    let cache = root.path().join("engine/cache/copilot-requests-v1.json");
+    let cache = root.path().join("engine/cache/copilot-requests-v2.json");
     let cached = fs::read_to_string(&cache).unwrap();
     assert!(!cached.contains("private words"), "{cached}");
 
