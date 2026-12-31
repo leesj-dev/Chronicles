@@ -9,7 +9,7 @@ description = "Local dashboard and history collector for AI usage"
 
 [dependencies]
 # Shared collection and pricing; pins tokscale-core.
-usage-core = { path = "../../usage-core" }
+usage-core = { git = "https://github.com/leesj-dev/usage-core", rev = "242fbf143acdc7891ab8ca744414f9441370a8af" }
 base64 = "0.22"
 chrono = "0.4"
 chrono-tz = "0.10"

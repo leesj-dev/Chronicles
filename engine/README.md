@@ -51,7 +51,7 @@ The app is signed ad hoc, so it opens on the Mac that built it. Before giving it
 
 ## tokscale-core dependency
 
-Parsing and pricing come from `tokscale-core`, the MIT-licensed library of the [tokscale](https://github.com/junhoyeo/tokscale) project by Junho Yeo. It is pinned by `usage-core`, a crate shared with CrossBar and Agents Rewind that also holds the report, event, pricing-rule and Copilot code. `Cargo.toml` reads it from a `usage-core` folder next to this repository. To update tokscale-core, follow `usage-core/README.md`, then rebuild and run the parity tests.
+Parsing and pricing come from `tokscale-core`, the MIT-licensed library of the [tokscale](https://github.com/junhoyeo/tokscale) project by Junho Yeo. It is pinned by `usage-core`, a crate shared with CrossBar and Agents Rewind that also holds the report, event, pricing-rule and Copilot code. `Cargo.toml` pins a commit of [`usage-core`](https://github.com/leesj-dev/usage-core). To update tokscale-core, follow the README there, set the new commit as `rev`, then rebuild and run the parity tests.
 
 ### Publishing updates
 
